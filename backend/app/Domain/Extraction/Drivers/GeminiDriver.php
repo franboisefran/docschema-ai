@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Extraction\Drivers;
+
+use App\Domain\Extraction\Contracts\AiExtractorDriver;
+use App\Domain\Extraction\DTOs\ExtractedField;
+use App\Domain\Extraction\DTOs\ExtractionResult;
+use App\Domain\Extraction\DTOs\SchemaField;
+use App\Domain\Extraction\Exceptions\ExtractionException;
+use App\Domain\Extraction\Services\JsonSchemaBuilder;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Throwable;
+
+final class GeminiDriver implements AiExtractorDriver
+{
+    public function __construct(
+        private readonly string $apiKey,
+        private readonly string $model,
+        private readonly string $baseUrl,
+        private readonly int $timeout,
+        private readonly JsonSchemaBuilder $schemaBuilder,
+    ) {}
+
+    public function driverName(): string
+    {
+        return 'gemini';
+    }
+
+    /**
+     * @param  array<int, SchemaField>  $fields
+     */
+    public function extract(string $documentText, array $fields): ExtractionResult
+    {
+        if (trim($this->apiKey) === '') {
+            throw ExtractionException::missingApiKey($this->driverName());
+        }
+
+        $startedAt = hrtime(true);
+        $endpoint = rtrim($this->baseUrl, '/')."/models/{$this->model}:generateContent";
+
+       $response = Http::timeout($this->timeout)
+            ->retry(
+                times: 3,
+                sleepMilliseconds: fn (int $attempt): int => $attempt * 2000,
+                when: fn (Throwable $exception): bool => $exception instanceof ConnectionException
+                    || ($exception instanceof RequestException && in_array($exception->response->status(), [429, 500, 502, 503, 504], true)),
+                throw: false,
+            )
+            ->withHeaders([
+                'x-goog-api-key' => $this->apiKey,
+            ])
+            ->acceptJson()
+            ->post($endpoint, [
+                'systemInstruction' => [
+                    'parts' => [
+                        ['text' => $this->systemPrompt()],
+                    ],
+                ],
+                'contents' => [
+                    [
+                        'role' => 'user',
+                        'parts' => [
+                            ['text' => "Extract the requested fields from the following document text:\n\n---\n{$documentText}\n---"],
+                        ],
+                    ],
+                ],
+                'generationConfig' => [
+                    'temperature' => 0.1,
+                    'responseMimeType' => 'application/json',
+                    'responseSchema' => $this->schemaBuilder->build($fields),
+                ],
+            ]);
+
+        if (! $response->successful()) {
+            $message = (string) ($response->json('error.message') ?? $response->body());
+
+            throw ExtractionException::providerRequestFailed(
+                $this->driverName(),
+                $response->status(),
+                $message,
+            );
+        }
+
+        $payload = $response->json();
+        $jsonText = $response->json('candidates.0.content.parts.0.text');
+
+        if (! is_string($jsonText) || trim($jsonText) === '') {
+            throw ExtractionException::invalidStructuredResponse($this->driverName());
+        }
+
+        $decoded = json_decode($jsonText, true);
+
+        if (! is_array($decoded)) {
+            throw ExtractionException::invalidStructuredResponse($this->driverName());
+        }
+
+        $extractedFields = [];
+
+        foreach ($fields as $field) {
+            $item = $decoded[$field->name] ?? null;
+            $isValidItem = is_array($item);
+
+            $extractedFields[$field->name] = new ExtractedField(
+                name: $field->name,
+                value: $isValidItem ? ($item['value'] ?? null) : null,
+                confidence: $isValidItem && is_numeric($item['confidence'] ?? null)
+                    ? (float) $item['confidence']
+                    : 0.0,
+                warning: $isValidItem && is_string($item['warning'] ?? null) && trim($item['warning']) !== ''
+                    ? trim($item['warning'])
+                    : null,
+            );
+        }
+
+        $elapsedMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
+
+        return new ExtractionResult(
+            fields: $extractedFields,
+            driver: $this->driverName(),
+            model: $this->model,
+            processingTimeMs: $elapsedMs,
+            rawResponse: is_array($payload) ? $payload : [],
+        );
+    }
+
+    private function systemPrompt(): string
+    {
+        return implode("\n", [
+            'You are a precision document data extraction engine',
+            'Extract only information supported by the provided document text',
+            'Never fabricate or guess missing values: return null for value, 0.0 for confidence, and explain briefly in warning',
+            'Return confidence between 0.0 and 1.0 based on how explicitly the value appears in the text',
+            'Respond strictly following the configured JSON schema',
+        ]);
+    }
+}
