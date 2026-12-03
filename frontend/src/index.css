@@ -386,3 +386,93 @@ pre,
 .spin {
   animation: spin 1s linear infinite;
 }
+
+
+/* Botão desabilitado firme (sem ficar lavado) */
+.btn:disabled {
+  opacity: 1;
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+  border-color: var(--ink-muted);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+/* Select com chevron customizado */
+.select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) 50%,
+    calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+/* Textarea para textos longos */
+.textarea {
+  resize: vertical;
+  min-height: 84px;
+  line-height: 1.5;
+}
+
+/* Destaque claro no item ativo do Histórico */
+.job-item.selected {
+  background: var(--surface-alt);
+  border-left: 6px solid var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Badge semântica de confiança */
+.confidence-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.confidence-high {
+  color: var(--accent-green);
+}
+
+.confidence-mid {
+  color: var(--accent-amber);
+}
+
+.confidence-low {
+  color: var(--accent-danger);
+}
+
+.field-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.field-hint {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+/* Hierarquia invertida: rótulo em português em destaque + chave técnica discreta */
+.field-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.field-tech-key {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}

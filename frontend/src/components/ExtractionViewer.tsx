@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Code2, Copy, Download, FileText, RotateCcw, Save } from 'lucide-react';
-import type { ExtractionJob } from '../types/extraction';
+import type { ExtractionJob, SchemaField } from '../types/extraction';
 import { StatusStamp } from './StatusStamp';
 
 interface ExtractionViewerProps {
@@ -10,6 +10,18 @@ interface ExtractionViewerProps {
     reviewedData: Record<string, string | number | boolean | null>,
   ) => Promise<void>;
   onRetry: (jobId: string) => Promise<void>;
+}
+
+function getConfidenceClass(pct: number): string {
+  if (pct >= 85) return 'confidence-high';
+  if (pct >= 60) return 'confidence-mid';
+  return 'confidence-low';
+}
+
+function isLongTextField(field: SchemaField, value: string): boolean {
+  if (field.type !== 'string') return false;
+  const longNames = ['summary', 'description', 'notes', 'observations', 'address'];
+  return longNames.includes(field.name.toLowerCase()) || value.length > 80;
 }
 
 export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewerProps) {
@@ -45,7 +57,7 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
           </h2>
         </div>
         <p className="muted">
-          Selecione uma extração no histórico ou envie um PDF ao lado para visualizar e revisar os dados estruturados
+          Selecione uma extração no histórico ou envie um PDF ao lado para visualizar e revisar os dados estruturados.
         </p>
       </section>
     );
@@ -121,7 +133,7 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
 
       {(job.status === 'pending' || job.status === 'processing') && (
         <div className="muted mono">
-          Aguardando worker do Redis processar o documento... atualizando automaticamente
+          Aguardando worker do Redis processar o documento... atualizando automaticamente.
         </div>
       )}
 
@@ -179,16 +191,24 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
                   extracted && typeof extracted.confidence === 'number'
                     ? Math.round(extracted.confidence * 100)
                     : null;
+                const value = draft[field.name] ?? '';
+                const useTextarea = isLongTextField(field, value);
 
                 return (
                   <div key={field.name} className="field-group" style={{ marginBottom: 0 }}>
-                    <div className="row-between">
-                      <label className="field-label" htmlFor={`field-${field.name}`}>
-                        {field.name} <span style={{ opacity: 0.7 }}>({field.type})</span>
-                      </label>
+                    <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                      <div className="field-meta">
+                        <label className="field-title" htmlFor={`field-${field.name}`}>
+                            {field.description || field.name}
+                        </label>
+                        <span className="field-tech-key">
+                            {field.name} · {field.type}
+                        </span>
+                        </div>
+
                       {confidencePct !== null && (
-                        <span className="mono muted" style={{ fontSize: '0.72rem' }}>
-                          confiança: {confidencePct}%
+                        <span className={`confidence-badge ${getConfidenceClass(confidencePct)}`}>
+                          {confidencePct}%
                         </span>
                       )}
                     </div>
@@ -197,7 +217,7 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
                       <select
                         id={`field-${field.name}`}
                         className="select"
-                        value={draft[field.name] ?? ''}
+                        value={value}
                         onChange={(e) =>
                           setDraft((prev) => ({ ...prev, [field.name]: e.target.value }))
                         }
@@ -209,11 +229,21 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
                           </option>
                         ))}
                       </select>
+                    ) : useTextarea ? (
+                      <textarea
+                        id={`field-${field.name}`}
+                        className="textarea"
+                        rows={3}
+                        value={value}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, [field.name]: e.target.value }))
+                        }
+                      />
                     ) : (
                       <input
                         id={`field-${field.name}`}
                         className="input"
-                        value={draft[field.name] ?? ''}
+                        value={value}
                         onChange={(e) =>
                           setDraft((prev) => ({ ...prev, [field.name]: e.target.value }))
                         }
