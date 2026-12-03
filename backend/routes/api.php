@@ -12,11 +12,12 @@ Route::get('/health', fn () => response()->json([
     'timestamp' => now()->toISOString(),
 ]));
 
-Route::apiResource('templates', ExtractionTemplateController::class)
-    ->only(['index', 'show', 'store', 'destroy']);
+Route::apiResource('templates', ExtractionTemplateController::class);
 
 Route::get('/extractions', [ExtractionJobController::class, 'index']);
 Route::post('/extractions', [ExtractionJobController::class, 'store']);
 Route::get('/extractions/{extractionJob}', [ExtractionJobController::class, 'show']);
+Route::get('/extractions/{extractionJob}/file', [ExtractionJobController::class, 'file']);
 Route::patch('/extractions/{extractionJob}/review', [ExtractionJobController::class, 'review']);
 Route::post('/extractions/{extractionJob}/retry', [ExtractionJobController::class, 'retry']);
+Route::delete('/extractions/{extractionJob}', [ExtractionJobController::class, 'destroy']);

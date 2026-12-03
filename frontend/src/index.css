@@ -476,3 +476,77 @@ pre,
   font-size: 0.72rem;
   color: var(--ink-muted);
 }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(22, 19, 17, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 50;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 8px 8px 0px var(--border);
+  padding: 1.25rem;
+}
+
+.schema-field-row {
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.schema-field-grid {
+  display: grid;
+  grid-template-columns: 1fr 190px 42px;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.schema-field-grid > .btn {
+  height: 42px;
+  width: 42px;
+  padding: 0;
+}
+
+@media (max-width: 640px) {
+  .schema-field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .schema-field-grid > .btn {
+    width: 100%;
+  }
+}
+
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}

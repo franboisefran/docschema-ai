@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { History, Moon, Sun } from 'lucide-react';
+import { History, Moon, Plus, Sun } from 'lucide-react';
 import { ExtractionViewer } from './components/ExtractionViewer';
+import { NewTemplateModal } from './components/NewTemplateModal';
 import { StatusStamp } from './components/StatusStamp';
 import { UploadPanel } from './components/UploadPanel';
 import {
   createExtraction,
+  createTemplate,
   getExtraction,
   listExtractions,
   listTemplates,
   retryExtraction,
   reviewExtraction,
 } from './services/api';
-import type { ExtractionJob, ExtractionTemplate } from './types/extraction';
+import type { ExtractionJob, ExtractionTemplate, SchemaField } from './types/extraction';
 
 export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -24,6 +26,7 @@ export function App() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [isNewTemplateOpen, setIsNewTemplateOpen] = useState(false);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
 
@@ -48,7 +51,7 @@ export function App() {
           setSelectedJobId(loadedJobs[0].id);
         }
       } catch (err) {
-        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API.');
+        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API');
       }
     }
 
@@ -83,7 +86,7 @@ export function App() {
       setJobs((prev) => [created, ...prev]);
       setSelectedJobId(created.id);
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
+      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo');
     } finally {
       setIsUploading(false);
     }
@@ -102,6 +105,18 @@ export function App() {
     setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
   }
 
+  async function handleCreateTemplate(input: {
+    name: string;
+    description?: string;
+    fields: SchemaField[];
+  }) {
+    const created = await createTemplate(input);
+    setTemplates((prev) =>
+      [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+    );
+    setSelectedTemplateId(created.id);
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -109,11 +124,18 @@ export function App() {
           <span className="brand-mark">DS/AI</span>
           <div>
             <h1 className="brand-title">DocSchema AI</h1>
-            <div className="brand-sub">Extração Estruturada de Documentos</div>
+            <div className="brand-sub">Extração estruturada de documentos</div>
           </div>
         </div>
 
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => setIsNewTemplateOpen(true)}
+          >
+            <Plus size={15} /> Novo Template
+          </button>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
@@ -145,7 +167,7 @@ export function App() {
             </div>
 
             {jobs.length === 0 ? (
-              <p className="muted">Nenhuma extração registrada ainda.</p>
+              <p className="muted">Nenhuma extração registrada ainda</p>
             ) : (
               <div className="job-list">
                 {jobs.map((job) => (
@@ -179,6 +201,13 @@ export function App() {
           onRetry={handleRetry}
         />
       </main>
+
+      {isNewTemplateOpen && (
+        <NewTemplateModal
+          onClose={() => setIsNewTemplateOpen(false)}
+          onCreate={handleCreateTemplate}
+        />
+      )}
     </div>
   );
 }
