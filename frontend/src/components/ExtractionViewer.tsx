@@ -198,7 +198,7 @@ export function ExtractionViewer({
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
+                className="btn btn-sm btn-sage"
                 onClick={() => exportJobToCsv(job, buildFinalPayload())}
               >
                 <FileSpreadsheet size={14} /> CSV
@@ -325,7 +325,7 @@ export function ExtractionViewer({
         <div className="inline-actions">
           <button
             type="button"
-            className={`btn btn-sm ${isPdfOpen ? 'btn-primary' : 'btn-ghost'}`}
+            className={`btn btn-sm ${isPdfOpen ? 'btn-primary' : 'btn-ochre'}`}
             onClick={onTogglePdf}
           >
             {isPdfOpen ? <EyeOff size={14} /> : <Eye size={14} />}

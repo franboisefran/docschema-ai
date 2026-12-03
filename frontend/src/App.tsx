@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, History, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BookOpen,
+  FileSpreadsheet,
+  History,
+  Moon,
+  Plus,
+  Sun,
+  Trash2,
+} from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ExtractionViewer } from './components/ExtractionViewer';
 import { NewTemplateModal } from './components/NewTemplateModal';
@@ -28,6 +37,13 @@ interface ConfirmDialogState {
   confirmLabel: string;
   onConfirm: () => Promise<void>;
 }
+
+const AUTHOR_HANDLE = '@franboisefran';
+const AUTHOR_URL = 'https://github.com/franboisefran';
+const API_DOCS_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api').replace(
+  /\/api\/?$/,
+  '/docs/api',
+);
 
 export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -259,7 +275,7 @@ export function App() {
               setIsTemplateModalOpen(true);
             }}
           >
-            <Plus size={15} /> Novo Template
+            <Plus size={15} /> Novo template
           </button>
           <button
             type="button"
@@ -267,7 +283,7 @@ export function App() {
             onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
           >
             {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
-            {theme === 'light' ? 'Editorial Noturno' : 'Arquivo Retrô'}
+            {theme === 'light' ? 'Editorial noturno' : 'Arquivo retrô'}
           </button>
         </div>
       </header>
@@ -297,7 +313,7 @@ export function App() {
 
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
+                className="btn btn-sm btn-sage"
                 onClick={handleBatchExport}
                 disabled={completedFilteredJobs.length === 0}
                 title="Exportar todas as extrações concluídas exibidas em um único CSV"
@@ -348,8 +364,8 @@ export function App() {
             {filteredJobs.length === 0 ? (
               <p className="muted">
                 {jobs.length === 0
-                  ? 'Nenhuma extração registrada ainda.'
-                  : 'Nenhuma extração encontrada para os filtros aplicados.'}
+                  ? 'Nenhuma extração registrada'
+                  : 'Nenhuma extração encontrada para os filtros aplicados'}
               </p>
             ) : (
               <div className="job-list">
@@ -399,6 +415,37 @@ export function App() {
         />
       </main>
 
+      <footer className="app-footer">
+        <div className="footer-colophon">
+          <span className="footer-dot" aria-hidden="true" />
+          <span>DOCSCHEMA AI</span>
+          <span>·</span>
+          <span>Laravel + React + Redis</span>
+        </div>
+
+        <div className="footer-right">
+          <a
+            href={API_DOCS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="footer-link"
+          >
+            <BookOpen size={13} />
+            API Docs
+          </a>
+
+          <a
+            href={AUTHOR_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="footer-link footer-author"
+          >
+            feito por {AUTHOR_HANDLE}
+            <ArrowUpRight size={13} />
+          </a>
+        </div>
+      </footer>
+
       {isTemplateModalOpen && (
         <NewTemplateModal
           initialTemplate={editingTemplate}
@@ -422,6 +469,8 @@ export function App() {
         />
       )}
     </div>
+
+    
   );
 }
 
