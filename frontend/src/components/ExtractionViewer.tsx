@@ -1,15 +1,33 @@
 import { useEffect, useState } from 'react';
-import { Check, Code2, Copy, Download, FileText, RotateCcw, Save } from 'lucide-react';
+import {
+  Check,
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  FileText,
+  RotateCcw,
+  Save,
+  Trash2,
+} from 'lucide-react';
+import { getExtractionFileUrl } from '../services/api';
 import type { ExtractionJob, SchemaField } from '../types/extraction';
+import { exportJobToCsv } from '../utils/csv';
 import { StatusStamp } from './StatusStamp';
 
 interface ExtractionViewerProps {
   job: ExtractionJob | null;
+  isPdfOpen: boolean;
+  onTogglePdf: () => void;
   onSaveReview: (
     jobId: string,
     reviewedData: Record<string, string | number | boolean | null>,
   ) => Promise<void>;
   onRetry: (jobId: string) => Promise<void>;
+  onDelete: (jobId: string) => void;
 }
 
 function getConfidenceClass(pct: number): string {
@@ -24,7 +42,14 @@ function isLongTextField(field: SchemaField, value: string): boolean {
   return longNames.includes(field.name.toLowerCase()) || value.length > 80;
 }
 
-export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewerProps) {
+export function ExtractionViewer({
+  job,
+  isPdfOpen,
+  onTogglePdf,
+  onSaveReview,
+  onRetry,
+  onDelete,
+}: ExtractionViewerProps) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [showJson, setShowJson] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -53,15 +78,17 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
       <section className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <FileText size={17} /> Ficha de Extração
+            <FileText size={17} /> Ficha de extração
           </h2>
         </div>
         <p className="muted">
-          Selecione uma extração no histórico ou envie um PDF ao lado para visualizar e revisar os dados estruturados.
+          Selecione uma extração no histórico ou envie um PDF ao lado para visualizar e revisar os dados estruturados
         </p>
       </section>
     );
   }
+
+  const pdfUrl = getExtractionFileUrl(job.id);
 
   function buildFinalPayload(): Record<string, string | number | boolean | null> {
     const result: Record<string, string | number | boolean | null> = {};
@@ -115,32 +142,23 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
     URL.revokeObjectURL(url);
   }
 
-  return (
-    <section className="card stack-md">
-      <div className="card-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h2 className="card-title">
-            <FileText size={17} /> {job.original_filename}
-          </h2>
-          <div className="muted mono" style={{ marginTop: '0.25rem' }}>
-            {job.template?.name ?? 'Template removido'}
-            {job.model ? ` · ${job.model}` : ''}
-            {job.processing_time_ms ? ` · ${job.processing_time_ms} ms` : ''}
-          </div>
-        </div>
-        <StatusStamp status={job.status} />
-      </div>
+  function handleDeleteClick() {
+    if (!job) return;
+    onDelete(job.id);
+  }
 
+  const contentPanel = (
+    <div className="stack-md">
       {(job.status === 'pending' || job.status === 'processing') && (
         <div className="muted mono">
-          Aguardando worker do Redis processar o documento... atualizando automaticamente.
+          Aguardando worker do Redis processar o documento... atualizando automaticamente
         </div>
       )}
 
       {job.status === 'failed' && (
         <div className="stack-md">
           <div className="alert-error">
-            <strong>Erro na extração:</strong> {job.error_message ?? 'Erro desconhecido.'}
+            <strong>Erro na extração:</strong> {job.error_message ?? 'Erro desconhecido'}
           </div>
           <div>
             <button type="button" className="btn btn-warm" onClick={() => onRetry(job.id)}>
@@ -153,7 +171,7 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
       {job.status === 'completed' && (
         <>
           <div className="row-between" style={{ flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className="inline-actions">
               <button
                 type="button"
                 className={`btn btn-sm ${!showJson ? 'btn-primary' : 'btn-ghost'}`}
@@ -170,13 +188,20 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className="inline-actions">
               <button type="button" className="btn btn-sm btn-ghost" onClick={handleCopyJson}>
                 {copied ? <Check size={14} /> : <Copy size={14} />}
                 {copied ? 'Copiado' : 'Copiar JSON'}
               </button>
               <button type="button" className="btn btn-sm btn-ghost" onClick={handleDownloadJson}>
-                <Download size={14} /> Baixar
+                <Download size={14} /> JSON
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => exportJobToCsv(job, buildFinalPayload())}
+              >
+                <FileSpreadsheet size={14} /> CSV
               </button>
             </div>
           </div>
@@ -199,12 +224,12 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
                     <div className="row-between" style={{ alignItems: 'flex-start' }}>
                       <div className="field-meta">
                         <label className="field-title" htmlFor={`field-${field.name}`}>
-                            {field.description || field.name}
+                          {field.description || field.name}
                         </label>
                         <span className="field-tech-key">
-                            {field.name} · {field.type}
+                          {field.name} · {field.type}
                         </span>
-                        </div>
+                      </div>
 
                       {confidencePct !== null && (
                         <span className={`confidence-badge ${getConfidenceClass(confidencePct)}`}>
@@ -276,6 +301,74 @@ export function ExtractionViewer({ job, onSaveReview, onRetry }: ExtractionViewe
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="card stack-md">
+      <div className="card-header" style={{ marginBottom: 0, flexWrap: 'wrap' }}>
+        <div>
+          <div className="title-with-stamp">
+            <h2 className="card-title">
+              <FileText size={17} /> {job.original_filename}
+            </h2>
+            <StatusStamp status={job.status} />
+          </div>
+          <div className="muted mono" style={{ marginTop: '0.25rem' }}>
+            {job.template?.name ?? 'Template removido'}
+            {job.model ? ` · ${job.model}` : ''}
+            {job.processing_time_ms ? ` · ${job.processing_time_ms} ms` : ''}
+          </div>
+        </div>
+
+        <div className="inline-actions">
+          <button
+            type="button"
+            className={`btn btn-sm ${isPdfOpen ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={onTogglePdf}
+          >
+            {isPdfOpen ? <EyeOff size={14} /> : <Eye size={14} />}
+            {isPdfOpen ? 'Ocultar PDF' : 'Ver PDF'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-icon-danger"
+            onClick={handleDeleteClick}
+            title="Excluir extração"
+            aria-label="Excluir extração"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+
+      {isPdfOpen ? (
+        <div className="viewer-split">
+          {contentPanel}
+
+          <aside className="pdf-pane">
+            <div className="pdf-pane-bar">
+              <span>PDF Original</span>
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-sm btn-ghost"
+              >
+                <ExternalLink size={12} /> Abrir aba
+              </a>
+            </div>
+            <iframe
+              key={job.id}
+              src={pdfUrl}
+              title={`Visualização de ${job.original_filename}`}
+              className="pdf-frame"
+            />
+          </aside>
+        </div>
+      ) : (
+        contentPanel
       )}
     </section>
   );

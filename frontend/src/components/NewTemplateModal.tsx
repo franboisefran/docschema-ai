@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
-import type { FieldType, SchemaField } from '../types/extraction';
+import { Plus, Save, Trash2, X } from 'lucide-react';
+import type { ExtractionTemplate, FieldType, SchemaField } from '../types/extraction';
+import type { TemplatePayload } from '../services/api';
 
 interface NewTemplateModalProps {
+  initialTemplate?: ExtractionTemplate | null;
   onClose: () => void;
-  onCreate: (input: {
-    name: string;
-    description?: string;
-    fields: SchemaField[];
-  }) => Promise<void>;
+  onSave: (input: TemplatePayload, templateId?: string) => Promise<void>;
 }
 
 interface DraftField {
@@ -42,6 +40,18 @@ function createEmptyField(): DraftField {
   };
 }
 
+function mapExistingFields(template: ExtractionTemplate): DraftField[] {
+  return template.fields.map((field) => ({
+    id: crypto.randomUUID(),
+    name: field.name,
+    type: field.type,
+    description: field.description,
+    required: field.required,
+    optionsText: field.options.join(', '),
+    customKey: true,
+  }));
+}
+
 function normalizeSnakeCase(raw: string): string {
   return raw
     .normalize('NFD')
@@ -51,10 +61,20 @@ function normalizeSnakeCase(raw: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [fields, setFields] = useState<DraftField[]>([createEmptyField()]);
+export function NewTemplateModal({
+  initialTemplate = null,
+  onClose,
+  onSave,
+}: NewTemplateModalProps) {
+  const isEditing = Boolean(initialTemplate);
+
+  const [name, setName] = useState(initialTemplate?.name ?? '');
+  const [description, setDescription] = useState(initialTemplate?.description ?? '');
+  const [fields, setFields] = useState<DraftField[]>(() =>
+    initialTemplate && initialTemplate.fields.length > 0
+      ? mapExistingFields(initialTemplate)
+      : [createEmptyField()],
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,7 +105,7 @@ export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
     setError(null);
 
     if (!name.trim()) {
-      setError('Informe um nome para o template.');
+      setError('Informe um nome para o template');
       return;
     }
 
@@ -96,7 +116,7 @@ export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
       const cleanName = normalizeSnakeCase(f.name);
       if (!/^[a-z][a-z0-9_]*$/.test(cleanName)) {
         setError(
-          `Chave inválida "${f.name || '(vazia)'}". Use snake_case começando com letra (ex: valor_total).`,
+          `Chave inválida "${f.name || '(vazia)'}". Use snake_case começando com letra (ex: valor_total)`,
         );
         return;
       }
@@ -115,7 +135,7 @@ export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
           : [];
 
       if (f.type === 'enum' && options.length === 0) {
-        setError(`Informe ao menos uma opção separada por vírgula para o campo "${cleanName}".`);
+        setError(`Informe ao menos uma opção separada por vírgula para o campo "${cleanName}"`);
         return;
       }
 
@@ -130,14 +150,17 @@ export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
 
     setIsSubmitting(true);
     try {
-      await onCreate({
-        name: name.trim(),
-        description: description.trim() || undefined,
-        fields: prepared,
-      });
+      await onSave(
+        {
+          name: name.trim(),
+          description: description.trim() || undefined,
+          fields: prepared,
+        },
+        initialTemplate?.id,
+      );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao criar template.');
+      setError(err instanceof Error ? err.message : 'Erro ao salvar template');
     } finally {
       setIsSubmitting(false);
     }
@@ -148,15 +171,16 @@ export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="new-template-title"
+      aria-labelledby="template-modal-title"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isSubmitting) onClose();
       }}
     >
       <div className="modal-card stack-md">
         <div className="card-header" style={{ marginBottom: 0 }}>
-          <h2 id="new-template-title" className="card-title">
-            <Plus size={17} /> Novo Template de Schema
+          <h2 id="template-modal-title" className="card-title">
+            {isEditing ? <Save size={17} /> : <Plus size={17} />}
+            {isEditing ? 'Editar Template de Schema' : 'Novo Template de Schema'}
           </h2>
           <button
             type="button"
@@ -317,8 +341,12 @@ export function NewTemplateModal({ onClose, onCreate }: NewTemplateModalProps) {
               Cancelar
             </button>
             <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              <Plus size={15} />
-              {isSubmitting ? 'Salvando...' : 'Criar Template'}
+              {isEditing ? <Save size={15} /> : <Plus size={15} />}
+              {isSubmitting
+                ? 'Salvando...'
+                : isEditing
+                  ? 'Salvar alterações'
+                  : 'Criar template'}
             </button>
           </div>
         </form>

@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
-import { FileUp, Send } from 'lucide-react';
+import { FileUp, Pencil, Send, Trash2 } from 'lucide-react';
 import type { ExtractionTemplate } from '../types/extraction';
 
 interface UploadPanelProps {
   templates: ExtractionTemplate[];
   selectedTemplateId: string;
   onSelectTemplate: (id: string) => void;
+  onEditTemplate: (template: ExtractionTemplate) => void;
+  onDeleteTemplate: (template: ExtractionTemplate) => void;
   onUpload: (file: File) => Promise<void>;
   isUploading: boolean;
 }
@@ -14,6 +16,8 @@ export function UploadPanel({
   templates,
   selectedTemplateId,
   onSelectTemplate,
+  onEditTemplate,
+  onDeleteTemplate,
   onUpload,
   isUploading,
 }: UploadPanelProps) {
@@ -22,14 +26,14 @@ export function UploadPanel({
   const [localError, setLocalError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
 
   function handleFile(file: File | undefined) {
     setLocalError(null);
     if (!file) return;
 
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setLocalError('Envie apenas arquivos no formato PDF.');
+      setLocalError('Envie apenas arquivos no formato PDF');
       return;
     }
 
@@ -48,6 +52,11 @@ export function UploadPanel({
     }
   }
 
+  function handleDeleteClick() {
+    if (!selectedTemplate) return;
+    onDeleteTemplate(selectedTemplate);
+  }
+
   return (
     <section className="card">
       <div className="card-header">
@@ -58,9 +67,36 @@ export function UploadPanel({
 
       <form onSubmit={handleSubmit}>
         <div className="field-group">
-          <label className="field-label" htmlFor="template-select">
-            Template de Schema
-          </label>
+          <div className="row-between">
+            <label className="field-label" htmlFor="template-select">
+              Template de Schema
+            </label>
+
+            {selectedTemplate && (
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => onEditTemplate(selectedTemplate)}
+                  disabled={isUploading}
+                  title="Editar template selecionado"
+                >
+                  <Pencil size={12} /> Editar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-icon-danger"
+                  onClick={handleDeleteClick}
+                  disabled={isUploading}
+                  title="Excluir template selecionado"
+                  aria-label="Excluir template selecionado"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+
           <select
             id="template-select"
             className="select"
@@ -68,11 +104,15 @@ export function UploadPanel({
             onChange={(e) => onSelectTemplate(e.target.value)}
             disabled={isUploading || templates.length === 0}
           >
-            {templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.name} ({template.fields.length} campos)
-              </option>
-            ))}
+            {templates.length === 0 ? (
+              <option value="">Nenhum template cadastrado</option>
+            ) : (
+              templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name} ({template.fields.length} campos)
+                </option>
+              ))
+            )}
           </select>
           {selectedTemplate?.description && (
             <span className="muted">{selectedTemplate.description}</span>
@@ -118,7 +158,11 @@ export function UploadPanel({
           </div>
         </div>
 
-        {localError && <div className="alert-error" style={{ marginBottom: '1rem' }}>{localError}</div>}
+        {localError && (
+          <div className="alert-error" style={{ marginBottom: '1rem' }}>
+            {localError}
+          </div>
+        )}
 
         <button
           type="submit"

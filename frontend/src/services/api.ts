@@ -25,16 +25,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+export interface TemplatePayload {
+  name: string;
+  description?: string;
+  fields: SchemaField[];
+}
+
 export async function listTemplates(): Promise<ExtractionTemplate[]> {
   const res = await request<{ data: ExtractionTemplate[] }>('/templates');
   return res.data;
 }
 
-export async function createTemplate(input: {
-  name: string;
-  description?: string;
-  fields: SchemaField[];
-}): Promise<ExtractionTemplate> {
+export async function createTemplate(input: TemplatePayload): Promise<ExtractionTemplate> {
   const res = await request<{ data: ExtractionTemplate }>('/templates', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -43,14 +45,48 @@ export async function createTemplate(input: {
   return res.data;
 }
 
-export async function listExtractions(): Promise<ExtractionJob[]> {
-  const res = await request<{ data: ExtractionJob[] }>('/extractions');
+export async function updateTemplate(
+  id: string,
+  input: TemplatePayload,
+): Promise<ExtractionTemplate> {
+  const res = await request<{ data: ExtractionTemplate }>(`/templates/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return res.data;
+}
+
+export async function deleteTemplate(id: string): Promise<void> {
+  await request<void>(`/templates/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listExtractions(filters?: {
+  status?: string;
+  templateId?: string;
+  search?: string;
+}): Promise<ExtractionJob[]> {
+  const params = new URLSearchParams();
+  if (filters?.status) params.set('status', filters.status);
+  if (filters?.templateId) params.set('template_id', filters.templateId);
+  if (filters?.search) params.set('search', filters.search);
+
+  const qs = params.toString();
+  const res = await request<{ data: ExtractionJob[] }>(
+    qs ? `/extractions?${qs}` : '/extractions',
+  );
   return res.data;
 }
 
 export async function getExtraction(id: string): Promise<ExtractionJob> {
   const res = await request<{ data: ExtractionJob }>(`/extractions/${id}`);
   return res.data;
+}
+
+export function getExtractionFileUrl(id: string): string {
+  return `${API_BASE}/extractions/${id}/file`;
 }
 
 export async function createExtraction(
@@ -85,4 +121,10 @@ export async function retryExtraction(id: string): Promise<ExtractionJob> {
     method: 'POST',
   });
   return res.data;
+}
+
+export async function deleteExtraction(id: string): Promise<void> {
+  await request<void>(`/extractions/${id}`, {
+    method: 'DELETE',
+  });
 }

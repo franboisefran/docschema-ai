@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { History, Moon, Plus, Sun } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { FileSpreadsheet, History, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import { ConfirmModal } from './components/ConfirmModal';
 import { ExtractionViewer } from './components/ExtractionViewer';
 import { NewTemplateModal } from './components/NewTemplateModal';
 import { StatusStamp } from './components/StatusStamp';
@@ -7,13 +8,26 @@ import { UploadPanel } from './components/UploadPanel';
 import {
   createExtraction,
   createTemplate,
+  deleteExtraction,
+  deleteTemplate,
   getExtraction,
   listExtractions,
   listTemplates,
   retryExtraction,
   reviewExtraction,
+  updateTemplate,
+  type TemplatePayload,
 } from './services/api';
-import type { ExtractionJob, ExtractionTemplate, SchemaField } from './types/extraction';
+import type { ExtractionJob, ExtractionTemplate } from './types/extraction';
+import { exportBatchToCsv } from './utils/csv';
+
+interface ConfirmDialogState {
+  title: string;
+  message: string;
+  targetName: string;
+  confirmLabel: string;
+  onConfirm: () => Promise<void>;
+}
 
 export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -26,9 +40,34 @@ export function App() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [isNewTemplateOpen, setIsNewTemplateOpen] = useState(false);
+
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<ExtractionTemplate | null>(null);
+  const [isPdfOpen, setIsPdfOpen] = useState(false);
+
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [templateFilter, setTemplateFilter] = useState('');
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
+
+  const filteredJobs = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return jobs.filter((job) => {
+      if (statusFilter && job.status !== statusFilter) return false;
+      if (templateFilter && job.extraction_template_id !== templateFilter) return false;
+      if (query && !job.original_filename.toLowerCase().includes(query)) return false;
+      return true;
+    });
+  }, [jobs, searchQuery, statusFilter, templateFilter]);
+
+  const completedFilteredJobs = useMemo(
+    () => filteredJobs.filter((j) => j.status === 'completed'),
+    [filteredJobs],
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -51,7 +90,7 @@ export function App() {
           setSelectedJobId(loadedJobs[0].id);
         }
       } catch (err) {
-        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API');
+        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API.');
       }
     }
 
@@ -86,7 +125,7 @@ export function App() {
       setJobs((prev) => [created, ...prev]);
       setSelectedJobId(created.id);
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo');
+      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
     } finally {
       setIsUploading(false);
     }
@@ -105,16 +144,99 @@ export function App() {
     setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
   }
 
-  async function handleCreateTemplate(input: {
-    name: string;
-    description?: string;
-    fields: SchemaField[];
-  }) {
+  async function executeDeleteJob(jobId: string) {
+    setApiError(null);
+    try {
+      await deleteExtraction(jobId);
+      setJobs((prev) => {
+        const next = prev.filter((j) => j.id !== jobId);
+        if (selectedJobId === jobId) {
+          setSelectedJobId(next[0]?.id ?? null);
+        }
+        return next;
+      });
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Erro ao excluir extração.');
+    }
+  }
+
+  function requestDeleteJob(jobId: string) {
+    const target = jobs.find((j) => j.id === jobId);
+    if (!target) return;
+
+    setConfirmDialog({
+      title: 'Excluir extração',
+      targetName: target.original_filename,
+      message:
+        'Esta ação remove o registro do histórico e apaga o arquivo PDF armazenado no servidor.',
+      confirmLabel: 'Excluir extração',
+      onConfirm: () => executeDeleteJob(jobId),
+    });
+  }
+
+  async function handleSaveTemplate(input: TemplatePayload, templateId?: string) {
+    if (templateId) {
+      const updated = await updateTemplate(templateId, input);
+      setTemplates((prev) =>
+        prev
+          .map((t) => (t.id === updated.id ? updated : t))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setSelectedTemplateId(updated.id);
+      return;
+    }
+
     const created = await createTemplate(input);
     setTemplates((prev) =>
       [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
     );
     setSelectedTemplateId(created.id);
+  }
+
+  async function executeDeleteTemplate(template: ExtractionTemplate) {
+    setApiError(null);
+    try {
+      await deleteTemplate(template.id);
+      setTemplates((prev) => {
+        const next = prev.filter((t) => t.id !== template.id);
+        if (selectedTemplateId === template.id) {
+          setSelectedTemplateId(next[0]?.id ?? '');
+        }
+        return next;
+      });
+      if (templateFilter === template.id) {
+        setTemplateFilter('');
+      }
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Erro ao excluir template.');
+    }
+  }
+
+  function requestDeleteTemplate(template: ExtractionTemplate) {
+    setConfirmDialog({
+      title: 'Excluir template',
+      targetName: `${template.name} (${template.fields.length} campos)`,
+      message:
+        'O schema será removido da lista, mas as extrações já processadas continuam preservadas no histórico.',
+      confirmLabel: 'Excluir template',
+      onConfirm: () => executeDeleteTemplate(template),
+    });
+  }
+
+  async function handleConfirmDialog() {
+    if (!confirmDialog) return;
+    setIsConfirming(true);
+    try {
+      await confirmDialog.onConfirm();
+      setConfirmDialog(null);
+    } finally {
+      setIsConfirming(false);
+    }
+  }
+
+  function handleBatchExport() {
+    const selectedFilterTemplate = templates.find((t) => t.id === templateFilter);
+    exportBatchToCsv(completedFilteredJobs, selectedFilterTemplate?.name ?? 'extracoes');
   }
 
   return (
@@ -124,7 +246,7 @@ export function App() {
           <span className="brand-mark">DS/AI</span>
           <div>
             <h1 className="brand-title">DocSchema AI</h1>
-            <div className="brand-sub">Extração estruturada de documentos</div>
+            <div className="brand-sub">Extração Estruturada de Documentos</div>
           </div>
         </div>
 
@@ -132,7 +254,10 @@ export function App() {
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            onClick={() => setIsNewTemplateOpen(true)}
+            onClick={() => {
+              setEditingTemplate(null);
+              setIsTemplateModalOpen(true);
+            }}
           >
             <Plus size={15} /> Novo Template
           </button>
@@ -147,7 +272,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="main-grid">
+      <main className={`main-grid ${isPdfOpen ? 'main-grid--wide' : ''}`}>
         <aside className="stack-md">
           {apiError && <div className="alert-error">{apiError}</div>}
 
@@ -155,6 +280,11 @@ export function App() {
             templates={templates}
             selectedTemplateId={selectedTemplateId}
             onSelectTemplate={setSelectedTemplateId}
+            onEditTemplate={(template) => {
+              setEditingTemplate(template);
+              setIsTemplateModalOpen(true);
+            }}
+            onDeleteTemplate={requestDeleteTemplate}
             onUpload={handleUpload}
             isUploading={isUploading}
           />
@@ -162,33 +292,97 @@ export function App() {
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">
-                <History size={17} /> Histórico ({jobs.length})
+                <History size={17} /> Histórico ({filteredJobs.length})
               </h2>
+
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={handleBatchExport}
+                disabled={completedFilteredJobs.length === 0}
+                title="Exportar todas as extrações concluídas exibidas em um único CSV"
+              >
+                <FileSpreadsheet size={13} /> CSV ({completedFilteredJobs.length})
+              </button>
             </div>
 
-            {jobs.length === 0 ? (
-              <p className="muted">Nenhuma extração registrada ainda</p>
+            <div className="history-filters">
+              <input
+                type="search"
+                className="input input-sm"
+                placeholder="Buscar por nome do arquivo..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+
+              <div className="history-filter-row">
+                <select
+                  className="select select-sm"
+                  value={templateFilter}
+                  onChange={(e) => setTemplateFilter(e.target.value)}
+                  aria-label="Filtrar por template"
+                >
+                  <option value="">Todos templates</option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="select select-sm"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Filtrar por status"
+                >
+                  <option value="">Todos status</option>
+                  <option value="completed">Concluído</option>
+                  <option value="processing">Processando</option>
+                  <option value="pending">Pendente</option>
+                  <option value="failed">Falhou</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredJobs.length === 0 ? (
+              <p className="muted">
+                {jobs.length === 0
+                  ? 'Nenhuma extração registrada ainda.'
+                  : 'Nenhuma extração encontrada para os filtros aplicados.'}
+              </p>
             ) : (
               <div className="job-list">
-                {jobs.map((job) => (
-                  <button
-                    key={job.id}
-                    type="button"
-                    className={`job-item ${job.id === selectedJobId ? 'selected' : ''}`}
-                    onClick={() => setSelectedJobId(job.id)}
-                  >
-                    <div className="row-between">
-                      <strong style={{ fontSize: '0.88rem', wordBreak: 'break-word' }}>
-                        {job.original_filename}
-                      </strong>
-                    </div>
-                    <div className="row-between">
-                      <span className="muted mono" style={{ fontSize: '0.74rem' }}>
-                        {job.template?.name ?? '—'}
-                      </span>
-                      <StatusStamp status={job.status} />
-                    </div>
-                  </button>
+                {filteredJobs.map((job) => (
+                  <div key={job.id} className="job-card-wrap">
+                    <button
+                      type="button"
+                      className={`job-item ${job.id === selectedJobId ? 'selected' : ''}`}
+                      onClick={() => setSelectedJobId(job.id)}
+                    >
+                      <div className="row-between">
+                        <strong style={{ fontSize: '0.88rem', wordBreak: 'break-word' }}>
+                          {job.original_filename}
+                        </strong>
+                      </div>
+                      <div className="row-between">
+                        <span className="muted mono" style={{ fontSize: '0.74rem' }}>
+                          {job.template?.name ?? '—'}
+                        </span>
+                        <StatusStamp status={job.status} />
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-icon-danger"
+                      onClick={() => requestDeleteJob(job.id)}
+                      title="Excluir extração"
+                      aria-label={`Excluir ${job.original_filename}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -197,15 +391,34 @@ export function App() {
 
         <ExtractionViewer
           job={selectedJob}
+          isPdfOpen={isPdfOpen}
+          onTogglePdf={() => setIsPdfOpen((open) => !open)}
           onSaveReview={handleSaveReview}
           onRetry={handleRetry}
+          onDelete={requestDeleteJob}
         />
       </main>
 
-      {isNewTemplateOpen && (
+      {isTemplateModalOpen && (
         <NewTemplateModal
-          onClose={() => setIsNewTemplateOpen(false)}
-          onCreate={handleCreateTemplate}
+          initialTemplate={editingTemplate}
+          onClose={() => {
+            setIsTemplateModalOpen(false);
+            setEditingTemplate(null);
+          }}
+          onSave={handleSaveTemplate}
+        />
+      )}
+
+      {confirmDialog && (
+        <ConfirmModal
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          targetName={confirmDialog.targetName}
+          confirmLabel={confirmDialog.confirmLabel}
+          isLoading={isConfirming}
+          onCancel={() => setConfirmDialog(null)}
+          onConfirm={handleConfirmDialog}
         />
       )}
     </div>
