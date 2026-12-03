@@ -1,122 +1,186 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react';
+import { History, Moon, Sun } from 'lucide-react';
+import { ExtractionViewer } from './components/ExtractionViewer';
+import { StatusStamp } from './components/StatusStamp';
+import { UploadPanel } from './components/UploadPanel';
+import {
+  createExtraction,
+  getExtraction,
+  listExtractions,
+  listTemplates,
+  retryExtraction,
+  reviewExtraction,
+} from './services/api';
+import type { ExtractionJob, ExtractionTemplate } from './types/extraction';
 
-function App() {
-  const [count, setCount] = useState(0)
+export function App() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    return (localStorage.getItem('docschema-theme') as 'light' | 'dark') || 'light';
+  });
+
+  const [templates, setTemplates] = useState<ExtractionTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [jobs, setJobs] = useState<ExtractionJob[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('docschema-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    async function bootstrap() {
+      try {
+        const [loadedTemplates, loadedJobs] = await Promise.all([
+          listTemplates(),
+          listExtractions(),
+        ]);
+        setTemplates(loadedTemplates);
+        if (loadedTemplates.length > 0) {
+          setSelectedTemplateId(loadedTemplates[0].id);
+        }
+        setJobs(loadedJobs);
+        if (loadedJobs.length > 0) {
+          setSelectedJobId(loadedJobs[0].id);
+        }
+      } catch (err) {
+        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API.');
+      }
+    }
+
+    bootstrap();
+  }, []);
+
+  // Polling automático a cada 2s enquanto houver job pendente ou processando
+  useEffect(() => {
+    const activeJobs = jobs.filter(
+      (j) => j.status === 'pending' || j.status === 'processing',
+    );
+    if (activeJobs.length === 0) return;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const updated = await Promise.all(activeJobs.map((j) => getExtraction(j.id)));
+        const byId = new Map(updated.map((j) => [j.id, j]));
+        setJobs((prev) => prev.map((j) => byId.get(j.id) ?? j));
+      } catch {
+        // Silencia erro transitório de polling
+      }
+    }, 2000);
+
+    return () => window.clearInterval(timer);
+  }, [jobs]);
+
+  async function handleUpload(file: File) {
+    setApiError(null);
+    setIsUploading(true);
+    try {
+      const created = await createExtraction(selectedTemplateId, file);
+      setJobs((prev) => [created, ...prev]);
+      setSelectedJobId(created.id);
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  async function handleSaveReview(
+    jobId: string,
+    reviewedData: Record<string, string | number | boolean | null>,
+  ) {
+    const updated = await reviewExtraction(jobId, reviewedData);
+    setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+  }
+
+  async function handleRetry(jobId: string) {
+    const updated = await retryExtraction(jobId);
+    setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark">DS/AI</span>
+          <div>
+            <h1 className="brand-title">DocSchema AI</h1>
+            <div className="brand-sub">Extração Estruturada de Documentos</div>
+          </div>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          >
+            {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+            {theme === 'light' ? 'Editorial Noturno' : 'Arquivo Retrô'}
+          </button>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      <main className="main-grid">
+        <aside className="stack-md">
+          {apiError && <div className="alert-error">{apiError}</div>}
+
+          <UploadPanel
+            templates={templates}
+            selectedTemplateId={selectedTemplateId}
+            onSelectTemplate={setSelectedTemplateId}
+            onUpload={handleUpload}
+            isUploading={isUploading}
+          />
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <History size={17} /> Histórico ({jobs.length})
+              </h2>
+            </div>
+
+            {jobs.length === 0 ? (
+              <p className="muted">Nenhuma extração registrada ainda.</p>
+            ) : (
+              <div className="job-list">
+                {jobs.map((job) => (
+                  <button
+                    key={job.id}
+                    type="button"
+                    className={`job-item ${job.id === selectedJobId ? 'selected' : ''}`}
+                    onClick={() => setSelectedJobId(job.id)}
+                  >
+                    <div className="row-between">
+                      <strong style={{ fontSize: '0.88rem', wordBreak: 'break-word' }}>
+                        {job.original_filename}
+                      </strong>
+                    </div>
+                    <div className="row-between">
+                      <span className="muted mono" style={{ fontSize: '0.74rem' }}>
+                        {job.template?.name ?? '—'}
+                      </span>
+                      <StatusStamp status={job.status} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </aside>
+
+        <ExtractionViewer
+          job={selectedJob}
+          onSaveReview={handleSaveReview}
+          onRetry={handleRetry}
+        />
+      </main>
+    </div>
+  );
 }
 
-export default App
+export default App;
