@@ -40,13 +40,7 @@ class ExtractionTemplateController extends Controller
             'name' => $validated['name'],
             'slug' => $slug,
             'description' => $validated['description'] ?? null,
-            'fields' => array_map(static fn (array $field): array => [
-                'name' => $field['name'],
-                'type' => $field['type'],
-                'description' => $field['description'] ?? '',
-                'required' => (bool) ($field['required'] ?? true),
-                'options' => array_values($field['options'] ?? []),
-            ], $validated['fields']),
+            'fields' => $this->normalizeFields($validated['fields']),
         ]);
 
         return (new ExtractionTemplateResource($template))
@@ -54,10 +48,38 @@ class ExtractionTemplateController extends Controller
             ->setStatusCode(201);
     }
 
+    public function update(StoreExtractionTemplateRequest $request, ExtractionTemplate $template): ExtractionTemplateResource
+    {
+        $validated = $request->validated();
+
+        $template->update([
+            'name' => $validated['name'],
+            'description' => $validated['description'] ?? null,
+            'fields' => $this->normalizeFields($validated['fields']),
+        ]);
+
+        return new ExtractionTemplateResource($template);
+    }
+
     public function destroy(ExtractionTemplate $template): JsonResponse
     {
         $template->delete();
 
         return response()->json(status: 204);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $fields
+     * @return array<int, array<string, mixed>>
+     */
+    private function normalizeFields(array $fields): array
+    {
+        return array_map(static fn (array $field): array => [
+            'name' => $field['name'],
+            'type' => $field['type'],
+            'description' => $field['description'] ?? '',
+            'required' => (bool) ($field['required'] ?? true),
+            'options' => array_values($field['options'] ?? []),
+        ], $fields);
     }
 }

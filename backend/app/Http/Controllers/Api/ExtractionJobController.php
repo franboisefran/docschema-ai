@@ -13,15 +13,34 @@ use App\Jobs\ProcessDocumentExtraction;
 use App\Models\ExtractionJob;
 use App\Models\ExtractionTemplate;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class ExtractionJobController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $jobs = ExtractionJob::query()
-            ->with('template')
+        $query = ExtractionJob::query()->with('template');
+
+        if ($status = $request->string('status')->trim()->toString()) {
+            if ($enum = ExtractionStatus::tryFrom($status)) {
+                $query->where('status', $enum->value);
+            }
+        }
+
+        if ($templateId = $request->string('template_id')->trim()->toString()) {
+            $query->where('extraction_template_id', $templateId);
+        }
+
+        if ($search = $request->string('search')->trim()->toString()) {
+            $query->whereRaw('LOWER(original_filename) LIKE ?', ['%'.mb_strtolower($search).'%']);
+        }
+
+        $jobs = $query
             ->latest()
             ->limit(50)
             ->get();
@@ -34,6 +53,31 @@ class ExtractionJobController extends Controller
         $extractionJob->load('template');
 
         return new ExtractionJobResource($extractionJob);
+    }
+
+    public function file(ExtractionJob $extractionJob): BinaryFileResponse
+    {
+        if (! $extractionJob->stored_path || ! Storage::disk('local')->exists($extractionJob->stored_path)) {
+            abort(404, 'Arquivo PDF não encontrado.');
+        }
+
+        $asciiFallback = preg_replace(
+            '/[^A-Za-z0-9._-]/',
+            '_',
+            Str::ascii($extractionJob->original_filename),
+        ) ?: 'document.pdf';
+
+        return response()->file(
+            Storage::disk('local')->path($extractionJob->stored_path),
+            [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => HeaderUtils::makeDisposition(
+                    HeaderUtils::DISPOSITION_INLINE,
+                    $extractionJob->original_filename,
+                    $asciiFallback,
+                ),
+            ],
+        );
     }
 
     public function store(StoreExtractionJobRequest $request): JsonResponse
@@ -98,5 +142,16 @@ class ExtractionJobController extends Controller
         return (new ExtractionJobResource($extractionJob))
             ->response()
             ->setStatusCode(202);
+    }
+
+    public function destroy(ExtractionJob $extractionJob): JsonResponse
+    {
+        if ($extractionJob->stored_path && Storage::disk('local')->exists($extractionJob->stored_path)) {
+            Storage::disk('local')->delete($extractionJob->stored_path);
+        }
+
+        $extractionJob->delete();
+
+        return response()->json(status: 204);
     }
 }
