@@ -8,7 +8,7 @@ use App\Domain\Extraction\Exceptions\ExtractionException;
 use Smalot\PdfParser\Parser;
 use Throwable;
 
-final class PdfTextExtractor
+class PdfTextExtractor
 {
     public function __construct(
         private readonly Parser $parser = new Parser(),
