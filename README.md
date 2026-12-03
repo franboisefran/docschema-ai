@@ -54,8 +54,11 @@ flowchart LR
 
 ## Capturas de tela
 
-* **Modo Arquivo Retrô:** `docs/screenshot-light.png`
-* **Modo Editorial Noturno:** `docs/screenshot-dark.png`
+### Modo Arquivo Retrô
+![Interface do DocSchema AI no tema claro Arquivo Retrô](docs/screenshot-light.png)
+
+### Modo Editorial Noturno
+![Interface do DocSchema AI no tema escuro Editorial Noturno](docs/screenshot-dark.png)
 
 ## Autoria
 
