@@ -1,17 +1,17 @@
 :root {
-  /* Modo Claro: Neo-Brutalismo + Arquivo Retrô (Espresso & Terracota) */
+  /* Arquivo Retrô (Espresso & Terracota) */
   --bg: #f4ede1;
   --dot-color: rgba(50, 31, 23, 0.14);
   --surface: #fffcf6;
   --surface-alt: #efe4d2;
-  --ink: #321f17;           /* Marrom espresso (substitui o preto) */
+  --ink: #321f17;           /* Marrom espresso */
   --ink-muted: #6f574b;     /* Cacau suave */
   --border: #463b33;       /* Marrom café com leite */
 
   --accent: #7a1f3d;        /* Vinho */
   --accent-ink: #fffdf8;
   --accent-warm: #d95d24;   /* Laranja bergamota */
-  --accent-ochre: #e8b84b;  /* Mostarda / Ocre retrô */
+  --accent-ochre: #e8b84b;  /* Mostarda */
   --accent-green: #2c6443;  /* Verde sálvia escuro */
   --accent-amber: #b36b00;
   --accent-danger: #b52b27;
@@ -25,7 +25,7 @@
 }
 
 [data-theme='dark'] {
-  /* Modo Escuro: Editorial Noturno (Espresso suave + Vinho + Âmbar pontual) */
+  /* Editorial Noturno (Espresso suave + Vinho + Âmbar pontual) */
   --bg: #151210;
   --dot-color: rgba(217, 160, 67, 0.08);
   --surface: #201b18;
@@ -34,11 +34,11 @@
   --ink-muted: #a6988c;
   --border: #594b41;
 
-  --accent: #b84262;        /* Vinho aberto (mantém identidade do claro) */
+  --accent: #b84262;        /* Vinho aberto */
   --accent-ink: #fffaf5;
   --accent-warm: #e07b47;   /* Laranja bergamota */
-  --accent-ochre: #dfa64a;  /* Âmbar dourado só nos pontos de destaque */
-  --accent-green: #7ec08a;  /* Sálvia clara para leitura no escuro */
+  --accent-ochre: #dfa64a;  /* Âmbar dourado */
+  --accent-green: #7ec08a;  /* Sálvia clara */
   --accent-amber: #dfa64a;
   --accent-danger: #e06c6c;
 
