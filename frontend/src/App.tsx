@@ -98,8 +98,9 @@ export function App() {
           listExtractions(),
         ]);
         setTemplates(loadedTemplates);
-        if (loadedTemplates.length > 0) {
-          setSelectedTemplateId(loadedTemplates[0].id);
+        setJobs(loadedJobs);
+        if (loadedJobs.length > 0) {
+          setSelectedJobId(loadedJobs[0].id);
         }
         setJobs(loadedJobs);
         if (loadedJobs.length > 0) {
@@ -216,7 +217,7 @@ export function App() {
       setTemplates((prev) => {
         const next = prev.filter((t) => t.id !== template.id);
         if (selectedTemplateId === template.id) {
-          setSelectedTemplateId(next[0]?.id ?? '');
+          setSelectedTemplateId('');
         }
         return next;
       });
@@ -224,7 +225,7 @@ export function App() {
         setTemplateFilter('');
       }
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Erro ao excluir template.');
+      setApiError(err instanceof Error ? err.message : 'Erro ao excluir template');
     }
   }
 
@@ -233,7 +234,7 @@ export function App() {
       title: 'Excluir template',
       targetName: `${template.name} (${template.fields.length} campos)`,
       message:
-        'O schema será removido da lista, mas as extrações já processadas continuam preservadas no histórico.',
+        'O schema será removido da lista, mas as extrações já processadas continuam preservadas no histórico',
       confirmLabel: 'Excluir template',
       onConfirm: () => executeDeleteTemplate(template),
     });

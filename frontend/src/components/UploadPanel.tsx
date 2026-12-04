@@ -27,6 +27,8 @@ export function UploadPanel({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
+  const autoDetectTemplate = templates.find((t) => t.slug === 'auto-detect') ?? null;
+  const specificTemplates = templates.filter((t) => t.slug !== 'auto-detect');
 
   function handleFile(file: File | undefined) {
     setLocalError(null);
@@ -61,7 +63,7 @@ export function UploadPanel({
     <section className="card">
       <div className="card-header">
         <h2 className="card-title">
-          <FileUp size={17} /> Nova Extração
+          <FileUp size={17} /> Nova extração
         </h2>
       </div>
 
@@ -107,11 +109,27 @@ export function UploadPanel({
             {templates.length === 0 ? (
               <option value="">Nenhum template cadastrado</option>
             ) : (
-              templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name} ({template.fields.length} campos)
+              <>
+                <option value="" disabled>
+                  Selecione um template
                 </option>
-              ))
+
+                {autoDetectTemplate && (
+                  <optgroup label="Modo livre">
+                    <option value={autoDetectTemplate.id}>
+                      {autoDetectTemplate.name} ({autoDetectTemplate.fields.length} campos)
+                    </option>
+                  </optgroup>
+                )}
+
+                <optgroup label="Schemas específicos">
+                  {specificTemplates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name} ({template.fields.length} campos)
+                    </option>
+                  ))}
+                </optgroup>
+              </>
             )}
           </select>
           {selectedTemplate?.description && (
