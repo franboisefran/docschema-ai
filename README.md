@@ -1,3 +1,5 @@
+![CI](https://github.com/franboisefran/docschema-ai/actions/workflows/ci.yml/badge.svg)
+
 # DocSchema AI
 
 Aplicação full-stack para extração estruturada de dados de documentos PDF com schemas dinâmicos, processamento assíncrono em fila, revisão humana, exportação e documentação interativa da API
