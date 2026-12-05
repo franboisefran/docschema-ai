@@ -4,7 +4,7 @@ Aplicação full-stack para extração estruturada de dados de documentos PDF co
 
 ## Funcionalidades
 
-* **Templates/Schemas dinâmicos:** criação, edição, listagem e remoção de schemas em `/api/templates` para adaptar os campos extraídos ao tipo de documento;
+* **Templates/Schemas dinâmicos:** criação, edição, listagem e remoção de schemas em `/api/templates`, já iniciando com 9 modelos prontos (*Fatura*, *Currículo*, *Notificação*, *Artigo científico*, *Contrato*, *Edital*, *Ficha Técnica*, *Certificação* e *Detecção automática* para PDFs genéricos);
 * **Extração assíncrona com fila:** envio de PDFs via `/api/extractions` enfileirado no Redis e processado em background pelo worker do Laravel com integração ao Gemini AI;
 * **Revisão humana e reprocessamento:** conferência e edição campo a campo dos dados extraídos, visualização do PDF original (`/api/extractions/{id}/file`), reexecução de jobs (`/api/extractions/{id}/retry`) e remoção (`/api/extractions/{id}`);
 * **Exportação de resultados:** visualização estruturada ou em JSON, cópia rápida e exportação em CSV;
