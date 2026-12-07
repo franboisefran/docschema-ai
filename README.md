@@ -28,6 +28,7 @@ flowchart LR
     W -->|Texto + JSON Schema| G[Gemini AI]
     G -->|Campos + confiança + avisos| W
     W -->|Atualiza status e dados| PG
+```
 
 ## Stack tecnológica
 
@@ -37,7 +38,6 @@ flowchart LR
 * **Frontend:** React 19, TypeScript, Vite 8, Lucide — revisão lado a lado do PDF, exportação JSON/CSV e temas (*Arquivo retrô* e *Editorial noturno*)
 * **Banco e Fila:** PostgreSQL 16 (`jsonb`), Redis 7 (`phpredis`) — templates, snapshots imutáveis de schema e processamento assíncrono com retries
 * **Qualidade e Infra:** Docker, Docker Compose, PHPUnit 12, GitHub Actions — ambiente containerizado com healthchecks e pipeline de CI
-```[cite: 2]
 
 ## Como executar com Docker Compose
 
