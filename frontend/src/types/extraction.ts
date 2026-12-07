@@ -23,7 +23,7 @@ export interface ExtractionTemplate {
 export interface ExtractedFieldValue {
   value: string | number | boolean | null;
   confidence: number;
-  evidence: string | null;
+  warning: string | null;
 }
 
 export interface ExtractionJob {

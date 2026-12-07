@@ -20,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
             return match ($driver) {
                 'gemini' => new GeminiDriver(
                     apiKey: (string) config('ai.drivers.gemini.api_key', ''),
-                    model: (string) config('ai.drivers.gemini.model', '<gemini-3 class="5"></gemini-3>-flash'),
+                    model: (string) config('ai.drivers.gemini.model', 'gemini-3.5-flash-lite'),
                     baseUrl: (string) config('ai.drivers.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'),
                     timeout: (int) config('ai.drivers.gemini.timeout', 60),
                     schemaBuilder: $app->make(JsonSchemaBuilder::class),

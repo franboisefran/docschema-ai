@@ -275,9 +275,9 @@ export function ExtractionViewer({
                       />
                     )}
 
-                    {extracted?.evidence && (
+                    {extracted?.warning && (
                       <span className="muted" style={{ fontSize: '0.76rem' }}>
-                        Trecho: “{extracted.evidence}”
+                        Aviso: {extracted.warning}
                       </span>
                     )}
                   </div>

@@ -98,14 +98,10 @@ export function App() {
           listExtractions(),
         ]);
         setTemplates(loadedTemplates);
-        setJobs(loadedJobs);
-        if (loadedJobs.length > 0) {
-          setSelectedJobId(loadedJobs[0].id);
-        }
-        setJobs(loadedJobs);
-        if (loadedJobs.length > 0) {
-          setSelectedJobId(loadedJobs[0].id);
-        }
+          setJobs(loadedJobs);
+          if (loadedJobs.length > 0) {
+            setSelectedJobId(loadedJobs[0].id);
+          }
       } catch (err) {
         setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API.');
       }
