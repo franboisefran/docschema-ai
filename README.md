@@ -11,27 +11,33 @@ Aplicação full-stack para extração estruturada de dados de documentos PDF co
 * **Revisão humana e reprocessamento:** conferência e edição campo a campo dos dados extraídos, visualização do PDF original (`/api/extractions/{id}/file`), reexecução de jobs (`/api/extractions/{id}/retry`) e remoção (`/api/extractions/{id}`);
 * **Exportação de resultados:** visualização estruturada ou em JSON, cópia rápida e exportação em CSV;
 * **Documentação OpenAPI:** especificações e interface interativa geradas automaticamente via `dedoc/scramble` em `/docs/api` e `/docs/api.json`;
-* **Temas editoriais:** alternância entre os modos **Arquivo retrô** (com textura pontilhada e paleta em vinho, ocre, sálvia e marrom) e **Editorial noturno** (escuro, com bordas em cacau e destaques em vinho/âmbar), além de rodapé com autoria
+* **Temas editoriais:** alternância entre os modos **Arquivo Retrô** (com textura pontilhada e paleta em vinho, ocre, sálvia e marrom) e **Editorial Noturno** (escuro, com bordas em cacau e destaques em vinho/âmbar), além de rodapé com autoria
 
 ## Arquitetura e fluxo
 
 ```mermaid
 flowchart LR
-    U[Usuário / Navegador] -->|React + Vite :5173| FE[Frontend]
-    FE -->|REST API :8000| API[Laravel 11 API]
-    API -->|Enfileira Job| R[(Redis)]
+    U[Usuário / Navegador] -->|Upload PDF e revisão| FE[Frontend<br/>React 19 + Vite :5173]
+    FE -->|REST API :8000<br/>202 Accepted + Polling| API[Laravel 13 API]
+    API -->|Salva PDF| ST[(Local Storage)]
+    API -->|Persiste job +<br/>schema_snapshot| PG[(PostgreSQL 16)]
+    API -->|Enfileira Job| R[(Redis 7)]
+
     R -->|Consome fila| W[Laravel Queue Worker]
-    W -->|Extração estruturada| G[Gemini AI]
-    API <-->|Persiste templates e extrações| PG[(PostgreSQL)]
-    W <-->|Atualiza status e campos| PG
-```
+    ST -.->|Lê PDF| W
+    W -->|Texto + JSON Schema| G[Gemini AI]
+    G -->|Campos + confiança + avisos| W
+    W -->|Atualiza status e dados| PG
 
 ## Stack tecnológica
 
-* **Backend:** Laravel 11, PHP 8.3, `dedoc/scramble`
-* **Frontend:** React, Vite, CSS custom properties (temas *Arquivo retrô* e *Editorial noturno*)
-* **Banco e fila:** PostgreSQL 16, Redis 7
-* **Infraestrutura local:** Docker e Docker Compose
+* **Backend:** PHP 8.3, Laravel 13, `smalot/pdfparser` — API REST, arquitetura por domínio (`AiExtractorDriver`, DTOs `readonly`, Enums), parsing de PDF e fila assíncrona
+* **Documentação:** `dedoc/scramble` — especificação OpenAPI 3.1 e UI interativa em `/docs/api`
+* **IA / Extração:** Google Gemini API — extração estruturada com `responseSchema` (JSON Schema dinâmico), score de confiança e avisos por campo
+* **Frontend:** React 19, TypeScript, Vite 8, Lucide — revisão lado a lado do PDF, exportação JSON/CSV e temas (*Arquivo retrô* e *Editorial noturno*)
+* **Banco e Fila:** PostgreSQL 16 (`jsonb`), Redis 7 (`phpredis`) — templates, snapshots imutáveis de schema e processamento assíncrono com retries
+* **Qualidade e Infra:** Docker, Docker Compose, PHPUnit 12, GitHub Actions — ambiente containerizado com healthchecks e pipeline de CI
+```[cite: 2]
 
 ## Como executar com Docker Compose
 
