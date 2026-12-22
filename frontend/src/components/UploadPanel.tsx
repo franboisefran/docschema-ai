@@ -210,7 +210,7 @@ export function UploadPanel({
             <input
               id="batch-name"
               className="input"
-              placeholder="Ex: Notas Fiscais — Dezembro 2026"
+              placeholder="Ex: Notas fiscais — dezembro 2026"
               value={batchName}
               onChange={(e) => setBatchName(e.target.value)}
               disabled={isUploading}
@@ -299,7 +299,7 @@ export function UploadPanel({
             onChange={(e) => setForceReprocess(e.target.checked)}
             disabled={isUploading}
           />
-          Ignorar cache SHA-256 (forçar nova chamada à IA)
+          Ignorar resultado em cache (forçar nova leitura pela IA)
         </label>
 
         {localError && (

@@ -220,7 +220,7 @@ export function App() {
       setSelectedJobId(created.id);
       if (deduplicated) {
         setInfoNotice(
-          `Cache SHA-256 acionado para "${created.original_filename}": resultado reaproveitado com 0 tokens`,
+          `Arquivo já processado antes: os dados de "${created.original_filename}" foram reaproveitados instantaneamente, sem custo`,
         );
       }
       await refreshMetrics();
@@ -272,11 +272,11 @@ export function App() {
       setSelectedJobId(created.id);
       if (deduplicated) {
         setInfoNotice(
-          `Amostra "${created.original_filename}" carregada instantaneamente via cache SHA-256`,
+          `Amostra "${created.original_filename}" carregada instantaneamente do histórico`,
         );
       } else {
         setInfoNotice(
-          `PDF de amostra "${created.original_filename}" gerado e enfileirado no worker`,
+          `PDF de amostra "${created.original_filename}" enviado para processamento`,
         );
       }
       await refreshMetrics();
@@ -414,7 +414,7 @@ export function App() {
           <span className="brand-mark">DS/AI</span>
           <div>
             <h1 className="brand-title">DocSchema AI</h1>
-            <div className="brand-sub">Extração Estruturada de Documentos</div>
+            <div className="brand-sub">Extração estruturada de documentos</div>
           </div>
         </div>
 
@@ -590,7 +590,7 @@ export function App() {
                             {job.original_filename}
                           </strong>
                           {job.is_deduplicated && (
-                            <span title="Reaproveitado via cache SHA-256">
+                            <span title="Resultado reaproveitado do histórico">
                               <Zap size={13} />
                             </span>
                           )}

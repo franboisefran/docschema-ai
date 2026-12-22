@@ -244,8 +244,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
                 <Webhook size={17} /> Webhooks (HMAC-SHA256)
               </h2>
               <div className="muted">
-                Receba callbacks assinados via <code>X-DocSchema-Signature</code> e{' '}
-                <code>X-DocSchema-Timestamp</code>.
+                Avise sistemas externos automaticamente assim que uma extração ou lote terminar
               </div>
             </div>
           </div>
@@ -462,8 +461,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
                 <KeyRound size={17} /> API Keys (Sanctum `/api/v1/*`)
               </h2>
               <div className="muted">
-                Emita Bearer Tokens para integrar ERPs, automações e scripts externos na API
-                autenticada.
+                Gere chaves de acesso para conectar outros sistemas e automações ao DocSchema AI
               </div>
             </div>
           </div>

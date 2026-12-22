@@ -595,7 +595,7 @@ export function ExtractionViewer({
     <div className="stack-md">
       {(currentJob.status === 'pending' || currentJob.status === 'processing') && (
         <div className="muted mono">
-          Aguardando worker do Redis processar o documento... atualizando automaticamente
+          Processando o documento... a tela atualiza automaticamente
         </div>
       )}
 
@@ -619,7 +619,7 @@ export function ExtractionViewer({
               <div className="inline-actions" style={{ fontWeight: 700 }}>
                 <AlertTriangle size={16} />
                 <span>
-                  Validação determinística apontou {issues.length}{' '}
+                  A conferência automática encontrou {issues.length}{' '}
                   {issues.length === 1 ? 'alerta' : 'alertas'}
                   {currentJob.status === 'needs_review'
                     ? ' — revise os campos abaixo e clique em Aprovar revisão.'
@@ -657,7 +657,7 @@ export function ExtractionViewer({
                 className={`btn btn-sm ${activeTab === 'diff' ? 'btn-primary' : 'btn-ghost'}`}
                 onClick={() => setActiveTab('diff')}
               >
-                <GitCompare size={14} /> Diff ({reviewDiff.length})
+                <GitCompare size={14} /> Alterações ({reviewDiff.length})
               </button>
               {repairHistory.length > 0 && (
                 <button
@@ -665,7 +665,7 @@ export function ExtractionViewer({
                   className={`btn btn-sm ${activeTab === 'repairs' ? 'btn-primary' : 'btn-ghost'}`}
                   onClick={() => setActiveTab('repairs')}
                 >
-                  <Wrench size={14} /> Auto-reparo ({repairHistory.length})
+                  <Wrench size={14} /> Correções da IA ({repairHistory.length})
                 </button>
               )}
             </div>
@@ -697,8 +697,8 @@ export function ExtractionViewer({
               {reviewDiff.length === 0 ? (
                 <p className="muted">
                   {currentJob.reviewed_at
-                    ? 'Revisão salva sem alterações em relação aos valores originais da IA.'
-                    : 'Nenhuma revisão humana salva ainda. Ao editar campos e salvar, o diff IA × Humano aparecerá aqui.'}
+                    ? 'Revisão salva sem alterações em relação aos valores originais da IA'
+                    : 'Nenhuma revisão salva ainda - ao editar campos e salvar, você verá aqui o comparativo entre o que a IA extraiu e o que foi ajustado'}
                 </p>
               ) : (
                 <div className="diff-list">
@@ -872,13 +872,13 @@ export function ExtractionViewer({
 
             {currentJob.is_deduplicated && (
               <span className="pill pill-sage pill-mono">
-                <Zap size={12} /> Cache SHA-256 (0 tokens)
+                <Zap size={12} /> Reaproveitado (sem custo)
               </span>
             )}
 
             {(currentJob.repair_attempts ?? 0) > 0 && (
               <span className="pill pill-ochre pill-mono">
-                <Wrench size={12} /> Auto-reparo {currentJob.repair_attempts}x
+                <Wrench size={12} /> Corrigido pela IA ({currentJob.repair_attempts}x)
               </span>
             )}
 

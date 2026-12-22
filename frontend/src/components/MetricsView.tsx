@@ -41,8 +41,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
               <BarChart3 size={17} /> Telemetria & Qualidade de Extração
             </h2>
             <div className="muted">
-              Acurácia de primeira passagem, taxa de recuperação do auto-reparo, latência, consumo
-              de tokens e custo estimado em USD
+              Acompanhe a precisão das extrações, correções automáticas, tempo médio de processamento e custo estimado
             </div>
           </div>
 
@@ -62,7 +61,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
         ) : (
           <div className="kpi-grid">
             <div className="kpi-card">
-              <span className="kpi-label">Extrações Totais</span>
+              <span className="kpi-label">Extrações totais</span>
               <span className="kpi-value">{summary.total_jobs}</span>
               <span className="kpi-sub">
                 {summary.completed_jobs} OK · {summary.needs_review_jobs} revisar ·{' '}
@@ -71,7 +70,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
             </div>
 
             <div className="kpi-card">
-              <span className="kpi-label">Acurácia 1ª Passagem</span>
+              <span className="kpi-label">Acerto direto</span>
               <span className="kpi-value">{summary.first_pass_accuracy_rate}%</span>
               <span className="kpi-sub">
                 {summary.reviewed_jobs} revisões humanas ({summary.human_edited_fields_count}{' '}
@@ -80,23 +79,23 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
             </div>
 
             <div className="kpi-card">
-              <span className="kpi-label">Auto-Reparo</span>
+              <span className="kpi-label">Correção automática</span>
               <span className="kpi-value">{summary.self_healing_recovery_rate}%</span>
               <span className="kpi-sub">
-                Acionado em {summary.self_healing_triggered_jobs} jobs
+                Usada em {summary.self_healing_triggered_jobs} documentos
               </span>
             </div>
 
             <div className="kpi-card">
-              <span className="kpi-label">Latência Média</span>
+              <span className="kpi-label">Tempo médio</span>
               <span className="kpi-value">{summary.avg_processing_time_ms} ms</span>
               <span className="kpi-sub">
-                {summary.deduplicated_jobs} reusos de cache SHA-256
+                {summary.deduplicated_jobs} arquivos reaproveitados sem custo
               </span>
             </div>
 
             <div className="kpi-card">
-              <span className="kpi-label">Tokens Consumidos</span>
+              <span className="kpi-label">Tokens consumidos</span>
               <span className="kpi-value">
                 {summary.total_tokens.toLocaleString('pt-BR')}
               </span>
@@ -107,7 +106,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
             </div>
 
             <div className="kpi-card">
-              <span className="kpi-label">Custo Estimado</span>
+              <span className="kpi-label">Custo estimado</span>
               <span className="kpi-value">{formatUsd(summary.total_estimated_cost_usd)}</span>
               <span className="kpi-sub">
                 {summary.total_batches} lotes · {summary.active_webhooks} webhooks ativos
@@ -120,7 +119,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
       <section className="card stack-md">
         <div className="card-header" style={{ marginBottom: 0 }}>
           <h3 className="card-title">
-            <Activity size={16} /> Desempenho por Template
+            <Activity size={16} /> Desempenho por template
           </h3>
         </div>
 
@@ -171,7 +170,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
         <section className="card stack-md">
           <div className="card-header" style={{ marginBottom: 0 }}>
             <h3 className="card-title">
-              <AlertTriangle size={16} /> Alertas de Validação Frequentes
+              <AlertTriangle size={16} /> Alertas mais frequentes
             </h3>
           </div>
 
@@ -206,7 +205,7 @@ export function MetricsView({ metrics, onRefresh }: MetricsViewProps) {
         <section className="card stack-md">
           <div className="card-header" style={{ marginBottom: 0 }}>
             <h3 className="card-title">
-              <Edit3 size={16} /> Campos Mais Editados por Humanos
+              <Edit3 size={16} /> Campos mais corrigidos manualmente
             </h3>
           </div>
 

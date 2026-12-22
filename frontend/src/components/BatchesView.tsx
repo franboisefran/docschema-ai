@@ -61,8 +61,8 @@ export function BatchesView({ batches, onSelectJob, onRefresh }: BatchesViewProp
             <Layers size={17} /> Processamento em Lote ({batches.length})
           </h2>
           <div className="muted">
-            Acompanhe lotes assíncronos do Redis (`Bus::batch`), reuso por SHA-256 e exportações
-            consolidadas.
+            Acompanhe o envio de vários PDFs de uma vez, o reaproveitamento de arquivos repetidos e as
+            exportações consolidadas em CSV ou JSON
           </div>
         </div>
 
@@ -79,8 +79,8 @@ export function BatchesView({ batches, onSelectJob, onRefresh }: BatchesViewProp
 
       {batches.length === 0 ? (
         <p className="muted">
-          Nenhum lote enviado ainda. Na aba Extração, alterne o card de envio para{' '}
-          <strong>Lote</strong> e selecione até 20 PDFs de uma vez.
+          Nenhum lote enviado ainda - na aba Extração, alterne o card de envio para{' '}
+          <strong>Lote</strong> e selecione até 20 PDFs de uma vez
         </p>
       ) : (
         <div className="stack-md">
@@ -181,7 +181,7 @@ export function BatchesView({ batches, onSelectJob, onRefresh }: BatchesViewProp
                       </div>
                     ) : jobs.length === 0 ? (
                       <div className="muted mono" style={{ padding: '0.75rem' }}>
-                        Nenhum arquivo vinculado a este lote.
+                        Nenhum arquivo vinculado a este lote
                       </div>
                     ) : (
                       <table className="editorial-table">
