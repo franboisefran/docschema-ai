@@ -83,7 +83,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
         setApiKeys(loadedKeys);
       } catch (err) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Falha ao carregar integrações.');
+        setError(err instanceof Error ? err.message : 'Falha ao carregar integrações');
       }
     }
 
@@ -107,7 +107,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
     setTimeout(() => setCopiedId(null), 2000);
   }
 
-  async function handleCreateApiKey(e: React.SyntheticEvent<HTMLFormElement>) {
+  async function handleCreateWebhook(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!whName.trim() || !whUrl.trim() || whEvents.length === 0) return;
 
@@ -198,7 +198,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
     }
   }
 
-  async function handleCreateWebhook(e: React.SyntheticEvent<HTMLFormElement>) {
+  async function handleCreateApiKey(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!keyName.trim()) return;
 
@@ -345,7 +345,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
 
           <div className="stack-md" style={{ gap: '0.65rem' }}>
             {webhooks.length === 0 ? (
-              <p className="muted">Nenhum webhook cadastrado.</p>
+              <p className="muted">Nenhum webhook cadastrado</p>
             ) : (
               webhooks.map((wh) => {
                 const deliveries = deliveriesByWh[wh.id] ?? [];
@@ -411,7 +411,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
                       <div className="table-editor-wrap">
                         {deliveries.length === 0 ? (
                           <div className="muted mono" style={{ padding: '0.65rem' }}>
-                            Nenhuma entrega registrada ainda.
+                            Nenhuma entrega registrada ainda
                           </div>
                         ) : (
                           <table className="editorial-table">
@@ -458,7 +458,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
           <div className="card-header" style={{ marginBottom: 0 }}>
             <div>
               <h2 className="card-title">
-                <KeyRound size={17} /> API Keys (Sanctum `/api/v1/*`)
+                <KeyRound size={17} /> Chaves de API
               </h2>
               <div className="muted">
                 Gere chaves de acesso para conectar outros sistemas e automações ao DocSchema AI
@@ -540,7 +540,7 @@ export function IntegrationsView({ templates }: IntegrationsViewProps) {
 
           <div className="stack-md" style={{ gap: '0.6rem' }}>
             {apiKeys.length === 0 ? (
-              <p className="muted">Nenhuma API Key ativa.</p>
+              <p className="muted">Nenhuma API Key ativa</p>
             ) : (
               apiKeys.map((item) => (
                 <div key={item.id} className="sub-card">
