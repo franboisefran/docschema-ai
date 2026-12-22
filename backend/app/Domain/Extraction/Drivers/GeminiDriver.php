@@ -10,9 +10,9 @@ use App\Domain\Extraction\DTOs\ExtractionResult;
 use App\Domain\Extraction\DTOs\SchemaField;
 use App\Domain\Extraction\Exceptions\ExtractionException;
 use App\Domain\Extraction\Services\JsonSchemaBuilder;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 final class GeminiDriver implements AiExtractorDriver
@@ -42,7 +42,7 @@ final class GeminiDriver implements AiExtractorDriver
         $startedAt = hrtime(true);
         $endpoint = rtrim($this->baseUrl, '/')."/models/{$this->model}:generateContent";
 
-       $response = Http::timeout($this->timeout)
+        $response = Http::timeout($this->timeout)
             ->retry(
                 times: 3,
                 sleepMilliseconds: fn (int $attempt): int => $attempt * 2000,

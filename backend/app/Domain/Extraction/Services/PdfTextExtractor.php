@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Extraction\Services;
 
 use App\Domain\Extraction\Exceptions\ExtractionException;
+use Illuminate\Support\Facades\Process;
 use Smalot\PdfParser\Parser;
 use Throwable;
 
 class PdfTextExtractor
 {
     public function __construct(
-        private readonly Parser $parser = new Parser(),
+        private readonly Parser $parser = new Parser,
     ) {}
 
     public function extract(string $filePath, int $maxCharacters = 60_000): string
@@ -20,16 +21,32 @@ class PdfTextExtractor
             throw ExtractionException::fileNotFound($filePath);
         }
 
+        $parserError = null;
+        $normalized = '';
+
         try {
             $pdf = $this->parser->parseFile($filePath);
-            $rawText = $pdf->getText();
+            $normalized = $this->normalize($pdf->getText());
         } catch (Throwable $e) {
-            throw new ExtractionException("Failed to parse PDF file: {$e->getMessage()}", previous: $e);
+            $parserError = $e;
         }
 
-        $normalized = $this->normalize($rawText);
+        if ($normalized === '') {
+            $fallback = $this->extractWithPdftotext($filePath);
+
+            if ($fallback !== '') {
+                $normalized = $fallback;
+            }
+        }
 
         if ($normalized === '') {
+            if ($parserError !== null) {
+                throw new ExtractionException(
+                    "Failed to parse PDF file: {$parserError->getMessage()}",
+                    previous: $parserError,
+                );
+            }
+
             throw ExtractionException::emptyPdfText();
         }
 
@@ -38,6 +55,28 @@ class PdfTextExtractor
         }
 
         return $normalized;
+    }
+
+    protected function extractWithPdftotext(string $filePath): string
+    {
+        try {
+            $result = Process::timeout(30)->run([
+                'pdftotext',
+                '-enc',
+                'UTF-8',
+                '-layout',
+                $filePath,
+                '-',
+            ]);
+
+            if (! $result->successful()) {
+                return '';
+            }
+
+            return $this->normalize($result->output());
+        } catch (Throwable) {
+            return '';
+        }
     }
 
     private function normalize(string $text): string

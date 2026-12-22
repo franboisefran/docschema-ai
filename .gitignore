@@ -1,3 +1,5 @@
 .DS_Store
 *.Zone.Identifier
 .env
+project_dump.txt
+docschema-ai-completo.txt

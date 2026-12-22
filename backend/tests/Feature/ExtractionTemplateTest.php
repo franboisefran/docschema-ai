@@ -24,9 +24,10 @@ class ExtractionTemplateTest extends TestCase
 
     public function test_it_lists_templates_ordered_by_name(): void
     {
-        $this->createTemplate('Template beta', 'template-beta');$this->createTemplate('Template alpha', 'template-alpha');
+        $this->createTemplate('Template beta', 'template-beta');
+        $this->createTemplate('Template alpha', 'template-alpha');
 
-        $response =$this->getJson('/api/templates')
+        $response = $this->getJson('/api/templates')
             ->assertOk()
             ->assertJsonCount(2, 'data');
 
@@ -59,16 +60,16 @@ class ExtractionTemplateTest extends TestCase
             ],
         ];
 
-        $first = $this->postJson('/api/templates',$payload)
+        $first = $this->postJson('/api/templates', $payload)
             ->assertCreated()
             ->assertJsonPath('data.slug', 'template-padrao')
             ->assertJsonCount(2, 'data.fields');
 
-        $second = $this->postJson('/api/templates',$payload)
+        $second = $this->postJson('/api/templates', $payload)
             ->assertCreated();
 
-        $this->assertNotSame($first->json('data.slug'),$second->json('data.slug'));
-        $this->assertStringStartsWith('template-padrao-', (string)$second->json('data.slug'));
+        $this->assertNotSame($first->json('data.slug'), $second->json('data.slug'));
+        $this->assertStringStartsWith('template-padrao-', (string) $second->json('data.slug'));
     }
 
     public function test_it_validates_snake_case_and_unique_field_names(): void
@@ -91,7 +92,7 @@ class ExtractionTemplateTest extends TestCase
 
     public function test_it_updates_a_template_keeping_its_original_slug(): void
     {
-        $template =$this->createTemplate('Template original', 'template-original');
+        $template = $this->createTemplate('Template original', 'template-original');
 
         $this->putJson("/api/templates/{$template->id}", [
             'name' => 'Template updated',
@@ -114,15 +115,15 @@ class ExtractionTemplateTest extends TestCase
 
     public function test_it_deletes_a_template(): void
     {
-        $template =$this->createTemplate('Template disposable', 'template-disposable');
+        $template = $this->createTemplate('Template disposable', 'template-disposable');
 
         $this->deleteJson("/api/templates/{$template->id}")
             ->assertNoContent();
 
-        $this->assertDatabaseMissing('extraction_templates', ['id' =>$template->id]);
+        $this->assertDatabaseMissing('extraction_templates', ['id' => $template->id]);
     }
 
-    private function createTemplate(string $name, string$slug): ExtractionTemplate
+    private function createTemplate(string $name, string $slug): ExtractionTemplate
     {
         return ExtractionTemplate::create([
             'name' => $name,
