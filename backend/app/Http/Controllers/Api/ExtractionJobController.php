@@ -83,6 +83,10 @@ class ExtractionJobController extends Controller
                     $extractionJob->original_filename,
                     $asciiFallback,
                 ),
+                'X-Content-Type-Options' => 'nosniff',
+                'Referrer-Policy' => 'no-referrer',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Content-Security-Policy' => "default-src 'none'; script-src 'none'",
             ],
         );
     }

@@ -18,8 +18,19 @@ function formatFieldForCsv(value: FieldValue | undefined): string {
   return JSON.stringify(value);
 }
 
+function neutralizeCsvFormula(text: string): string {
+  if (text === '' || /^-\d+(\.\d+)?$/.test(text)) {
+    return text;
+  }
+  if (/^[=+\-@\t\r]/.test(text)) {
+    return `'${text}`;
+  }
+  return text;
+}
+
 function escapeCsvCell(value: FieldValue | undefined): string {
-  const text = formatFieldForCsv(value);
+  const raw = formatFieldForCsv(value);
+  const text = typeof value === 'number' ? raw : neutralizeCsvFormula(raw);
   if (/[",\r\n;]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }

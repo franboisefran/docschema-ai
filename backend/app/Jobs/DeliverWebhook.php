@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Domain\Extraction\Services\WebhookDispatcher;
+use App\Domain\Extraction\Services\WebhookUrlGuard;
 use App\Models\WebhookDelivery;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -31,9 +32,12 @@ class DeliverWebhook implements ShouldQueue
         public readonly string $webhookDeliveryId,
     ) {}
 
-    public function handle(?WebhookDispatcher $dispatcher = null): void
-    {
+    public function handle(
+        ?WebhookDispatcher $dispatcher = null,
+        ?WebhookUrlGuard $urlGuard = null,
+    ): void {
         $dispatcher ??= new WebhookDispatcher;
+        $urlGuard ??= new WebhookUrlGuard;
 
         $delivery = WebhookDelivery::query()
             ->with('endpoint')
@@ -44,11 +48,23 @@ class DeliverWebhook implements ShouldQueue
         }
 
         $endpoint = $delivery->endpoint;
-        $jsonBody = $dispatcher->serializePayload($delivery->payload ?? []);
         $attempts = $delivery->attempts + 1;
+
+        if ($urlError = $urlGuard->validate($endpoint->url)) {
+            $delivery->update([
+                'status' => 'failed',
+                'attempts' => $attempts,
+                'error_message' => "Envio bloqueado por segurança: {$urlError}",
+            ]);
+
+            return;
+        }
+
+        $jsonBody = $dispatcher->serializePayload($delivery->payload ?? []);
 
         try {
             $response = Http::timeout(15)
+                ->withoutRedirecting()
                 ->withHeaders([
                     'Content-Type' => 'application/json',
                     'User-Agent' => 'DocSchema-AI-Webhook/1.0',
@@ -80,7 +96,7 @@ class DeliverWebhook implements ShouldQueue
                 'http_status' => $response->status(),
                 'response_body' => $truncatedBody,
                 'attempts' => $attempts,
-                'error_message' => "Webhook endpoint responded with HTTP {$response->status()}.",
+                'error_message' => "Webhook endpoint responded with HTTP {$response->status()}",
             ]);
 
             if ($attempts < $this->tries) {
@@ -90,7 +106,7 @@ class DeliverWebhook implements ShouldQueue
             $delivery->update([
                 'status' => 'failed',
                 'attempts' => $attempts,
-                'error_message' => $e->getMessage(),
+                'error_message' => config('app.debug') ? $e->getMessage() : 'Falha de rede ao entregar webhook',
             ]);
 
             throw $e;

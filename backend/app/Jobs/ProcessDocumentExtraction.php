@@ -7,6 +7,8 @@ namespace App\Jobs;
 use App\Domain\Extraction\Contracts\AiExtractorDriver;
 use App\Domain\Extraction\DTOs\ValidationIssue;
 use App\Domain\Extraction\Enums\ExtractionStatus;
+use App\Domain\Extraction\Exceptions\AiGuardrailException;
+use App\Domain\Extraction\Exceptions\ExtractionException;
 use App\Domain\Extraction\Services\AiBudgetGuard;
 use App\Domain\Extraction\Services\ExtractionValidator;
 use App\Domain\Extraction\Services\PdfTextExtractor;
@@ -16,6 +18,7 @@ use App\Models\ExtractionJob;
 use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -176,9 +179,25 @@ class ProcessDocumentExtraction implements ShouldQueue
             return;
         }
 
+        $isSafeDomainError = $exception instanceof ExtractionException
+            || $exception instanceof AiGuardrailException;
+
+        if ($exception !== null && ! $isSafeDomainError) {
+            Log::error('Extraction job failed with unexpected exception', [
+                'job_id' => $job->id,
+                'exception' => $exception,
+            ]);
+        }
+
+        $publicMessage = match (true) {
+            $isSafeDomainError => $exception->getMessage(),
+            (bool) config('app.debug', false) && $exception !== null => $exception->getMessage(),
+            default => 'Erro interno ao processar o documento - tente novamente ou consulte os logs',
+        };
+
         $job->update([
             'status' => ExtractionStatus::FAILED,
-            'error_message' => $exception?->getMessage() ?? 'Unknown extraction error',
+            'error_message' => $publicMessage,
             'completed_at' => now(),
         ]);
 

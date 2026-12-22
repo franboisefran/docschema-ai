@@ -241,8 +241,12 @@ class ExtractionBatchController extends Controller
             return $value ? 'true' : 'false';
         }
 
-        if (is_scalar($value)) {
+        if (is_int($value) || is_float($value)) {
             return (string) $value;
+        }
+
+        if (is_string($value)) {
+            return $this->neutralizeCsvFormula($value);
         }
 
         if (is_array($value) && array_is_list($value)) {
@@ -257,10 +261,27 @@ class ExtractionBatchController extends Controller
             }
 
             if ($allScalars) {
-                return implode('; ', array_map(static fn ($item): string => (string) $item, $value));
+                return $this->neutralizeCsvFormula(
+                    implode('; ', array_map(static fn ($item): string => (string) $item, $value)),
+                );
             }
         }
 
-        return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+        return $this->neutralizeCsvFormula(
+            json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '',
+        );
+    }
+
+    private function neutralizeCsvFormula(string $value): string
+    {
+        if ($value === '' || preg_match('/^-\d+(\.\d+)?$/', $value) === 1) {
+            return $value;
+        }
+
+        if (in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 }
