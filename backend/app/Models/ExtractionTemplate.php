@@ -18,6 +18,9 @@ class ExtractionTemplate extends Model
         'slug',
         'description',
         'fields',
+        'version',
+        'validation_rules',
+        'confidence_threshold',
     ];
 
     /**
@@ -27,6 +30,9 @@ class ExtractionTemplate extends Model
     {
         return [
             'fields' => 'array',
+            'version' => 'integer',
+            'validation_rules' => 'array',
+            'confidence_threshold' => 'float',
         ];
     }
 
@@ -36,6 +42,27 @@ class ExtractionTemplate extends Model
     public function extractionJobs(): HasMany
     {
         return $this->hasMany(ExtractionJob::class);
+    }
+
+    /**
+     * @return HasMany<ExtractionTemplateVersion, $this>
+     */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(ExtractionTemplateVersion::class)->orderByDesc('version');
+    }
+
+    public function recordVersion(?string $changeNote = null): ExtractionTemplateVersion
+    {
+        return $this->versions()->updateOrCreate(
+            ['version' => $this->version ?? 1],
+            [
+                'fields' => $this->fields,
+                'validation_rules' => $this->validation_rules ?? [],
+                'confidence_threshold' => $this->confidence_threshold ?? 0.75,
+                'change_note' => $changeNote,
+            ],
+        );
     }
 
     /**

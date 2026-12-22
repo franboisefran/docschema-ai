@@ -12,7 +12,11 @@ interface AiExtractorDriver
     /**
      * @param  array<int, SchemaField>  $fields
      */
-    public function extract(string $documentText, array $fields): ExtractionResult;
+    public function extract(
+        string $documentText,
+        array $fields,
+        ?string $repairContext = null,
+    ): ExtractionResult;
 
     public function driverName(): string;
 }

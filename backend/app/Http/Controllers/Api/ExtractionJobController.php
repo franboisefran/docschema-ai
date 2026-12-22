@@ -93,11 +93,14 @@ class ExtractionJobController extends Controller
 
         $job = ExtractionJob::create([
             'extraction_template_id' => $template->id,
+            'template_version' => $template->version ?? 1,
             'original_filename' => $file->getClientOriginalName(),
             'stored_path' => $storedPath,
             'file_size_bytes' => $file->getSize(),
             'status' => ExtractionStatus::PENDING,
             'schema_snapshot' => $template->fields,
+            'validation_rules_snapshot' => $template->validation_rules ?? [],
+            'confidence_threshold_snapshot' => $template->confidence_threshold ?? 0.75,
         ]);
 
         ProcessDocumentExtraction::dispatch($job->id);
@@ -131,6 +134,9 @@ class ExtractionJobController extends Controller
         $extractionJob->update([
             'status' => ExtractionStatus::PENDING,
             'error_message' => null,
+            'validation_issues' => [],
+            'repair_attempts' => 0,
+            'repair_history' => [],
             'started_at' => null,
             'completed_at' => null,
         ]);

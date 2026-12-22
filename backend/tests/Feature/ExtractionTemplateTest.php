@@ -37,25 +37,40 @@ class ExtractionTemplateTest extends TestCase
         );
     }
 
-    public function test_it_creates_a_template_and_generates_unique_slug_on_collision(): void
+    public function test_it_creates_a_template_with_tables_rules_and_initial_version(): void
     {
         $payload = [
             'name' => 'Template padrão',
             'description' => 'Fixture schema description',
+            'confidence_threshold' => 0.8,
+            'validation_rules' => [
+                [
+                    'type' => 'table_sum_matches',
+                    'table' => 'line_items',
+                    'column' => 'subtotal',
+                    'target' => 'total_amount',
+                    'tolerance' => 0.05,
+                ],
+            ],
             'fields' => [
                 [
-                    'name' => 'numeric_field',
-                    'type' => 'number',
-                    'description' => 'Numeric fixture field',
+                    'name' => 'total_amount',
+                    'type' => 'currency',
+                    'description' => 'Valor total',
                     'required' => true,
+                    'group' => 'Financeiro',
                     'options' => [],
                 ],
                 [
-                    'name' => 'enum_field',
-                    'type' => 'enum',
-                    'description' => 'Enum fixture field',
+                    'name' => 'line_items',
+                    'type' => 'table',
+                    'description' => 'Tabela de itens',
                     'required' => false,
-                    'options' => ['option_a', 'option_b'],
+                    'group' => 'Itens',
+                    'columns' => [
+                        ['name' => 'description', 'type' => 'string', 'required' => true],
+                        ['name' => 'subtotal', 'type' => 'currency', 'required' => true],
+                    ],
                 ],
             ],
         ];
@@ -63,7 +78,16 @@ class ExtractionTemplateTest extends TestCase
         $first = $this->postJson('/api/templates', $payload)
             ->assertCreated()
             ->assertJsonPath('data.slug', 'template-padrao')
-            ->assertJsonCount(2, 'data.fields');
+            ->assertJsonPath('data.version', 1)
+            ->assertJsonPath('data.fields_count', 2)
+            ->assertJsonPath('data.fields.1.columns.0.name', 'description');
+
+        $templateId = (string) $first->json('data.id');
+
+        $this->getJson("/api/templates/{$templateId}/versions")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.version', 1);
 
         $second = $this->postJson('/api/templates', $payload)
             ->assertCreated();
@@ -72,7 +96,7 @@ class ExtractionTemplateTest extends TestCase
         $this->assertStringStartsWith('template-padrao-', (string) $second->json('data.slug'));
     }
 
-    public function test_it_validates_snake_case_and_unique_field_names(): void
+    public function test_it_validates_snake_case_unique_fields_and_table_columns(): void
     {
         $this->postJson('/api/templates', [
             'name' => 'Invalid Fixture Template',
@@ -80,6 +104,7 @@ class ExtractionTemplateTest extends TestCase
                 ['name' => 'InvalidCase', 'type' => 'string'],
                 ['name' => 'duplicate_key', 'type' => 'string'],
                 ['name' => 'duplicate_key', 'type' => 'number'],
+                ['name' => 'empty_table', 'type' => 'table', 'columns' => []],
             ],
         ])
             ->assertUnprocessable()
@@ -87,21 +112,24 @@ class ExtractionTemplateTest extends TestCase
                 'fields.0.name',
                 'fields.1.name',
                 'fields.2.name',
+                'fields.3.columns',
             ]);
     }
 
-    public function test_it_updates_a_template_keeping_its_original_slug(): void
+    public function test_it_updates_a_template_keeping_slug_and_incrementing_version(): void
     {
         $template = $this->createTemplate('Template original', 'template-original');
+        $template->recordVersion('Versão inicial');
 
         $this->putJson("/api/templates/{$template->id}", [
             'name' => 'Template updated',
             'description' => 'Updated fixture description',
+            'change_note' => 'Adicionado campo de lista',
             'fields' => [
                 [
                     'name' => 'updated_field',
-                    'type' => 'number',
-                    'description' => 'Updated numeric field',
+                    'type' => 'string_list',
+                    'description' => 'Updated list field',
                     'required' => true,
                     'options' => [],
                 ],
@@ -110,7 +138,14 @@ class ExtractionTemplateTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.name', 'Template updated')
             ->assertJsonPath('data.slug', 'template-original')
+            ->assertJsonPath('data.version', 2)
             ->assertJsonPath('data.fields.0.name', 'updated_field');
+
+        $this->getJson("/api/templates/{$template->id}/versions")
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.version', 2)
+            ->assertJsonPath('data.0.change_note', 'Adicionado campo de lista');
     }
 
     public function test_it_deletes_a_template(): void
@@ -129,13 +164,16 @@ class ExtractionTemplateTest extends TestCase
             'name' => $name,
             'slug' => $slug,
             'description' => 'Fixture template description',
+            'version' => 1,
             'fields' => [
                 [
                     'name' => 'sample_field',
                     'type' => 'string',
                     'description' => 'Sample fixture field',
                     'required' => true,
+                    'group' => null,
                     'options' => [],
+                    'columns' => [],
                 ],
             ],
         ]);

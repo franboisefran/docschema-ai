@@ -12,6 +12,7 @@ Route::get('/health', fn () => response()->json([
     'timestamp' => now()->toISOString(),
 ]));
 
+Route::get('/templates/{template}/versions', [ExtractionTemplateController::class, 'versions']);
 Route::apiResource('templates', ExtractionTemplateController::class);
 
 Route::get('/extractions', [ExtractionJobController::class, 'index']);

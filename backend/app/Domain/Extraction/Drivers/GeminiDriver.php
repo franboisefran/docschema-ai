@@ -33,14 +33,23 @@ final class GeminiDriver implements AiExtractorDriver
     /**
      * @param  array<int, SchemaField>  $fields
      */
-    public function extract(string $documentText, array $fields): ExtractionResult
-    {
+    public function extract(
+        string $documentText,
+        array $fields,
+        ?string $repairContext = null,
+    ): ExtractionResult {
         if (trim($this->apiKey) === '') {
             throw ExtractionException::missingApiKey($this->driverName());
         }
 
         $startedAt = hrtime(true);
         $endpoint = rtrim($this->baseUrl, '/')."/models/{$this->model}:generateContent";
+
+        $userPrompt = "Extract the requested fields from the following document text:\n\n---\n{$documentText}\n---";
+
+        if ($repairContext !== null && trim($repairContext) !== '') {
+            $userPrompt .= "\n\n=== SELF-HEALING CORRECTION PASS ===\n{$repairContext}";
+        }
 
         $response = Http::timeout($this->timeout)
             ->retry(
@@ -64,7 +73,7 @@ final class GeminiDriver implements AiExtractorDriver
                     [
                         'role' => 'user',
                         'parts' => [
-                            ['text' => "Extract the requested fields from the following document text:\n\n---\n{$documentText}\n---"],
+                            ['text' => $userPrompt],
                         ],
                     ],
                 ],
@@ -133,6 +142,7 @@ final class GeminiDriver implements AiExtractorDriver
             'You are a precision document data extraction engine',
             'Extract only information supported by the provided document text',
             'Never fabricate or guess missing values: return null for value, 0.0 for confidence, and explain briefly in warning',
+            'For string_list and table fields, return null (or empty array) only when no matching entries appear in the document',
             'Return confidence between 0.0 and 1.0 based on how explicitly the value appears in the text',
             'Respond strictly following the configured JSON schema',
         ]);

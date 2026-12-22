@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Domain\Extraction\Contracts\AiExtractorDriver;
+use App\Domain\Extraction\DTOs\ValidationIssue;
 use App\Domain\Extraction\Enums\ExtractionStatus;
+use App\Domain\Extraction\Services\ExtractionValidator;
 use App\Domain\Extraction\Services\PdfTextExtractor;
 use App\Models\ExtractionJob;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -33,8 +35,11 @@ class ProcessDocumentExtraction implements ShouldQueue
         public readonly string $extractionJobId,
     ) {}
 
-    public function handle(PdfTextExtractor $pdfExtractor, AiExtractorDriver $driver): void
-    {
+    public function handle(
+        PdfTextExtractor $pdfExtractor,
+        AiExtractorDriver $driver,
+        ExtractionValidator $validator,
+    ): void {
         $job = ExtractionJob::find($this->extractionJobId);
 
         if ($job === null) {
@@ -45,18 +50,66 @@ class ProcessDocumentExtraction implements ShouldQueue
             'status' => ExtractionStatus::PROCESSING,
             'started_at' => now(),
             'error_message' => null,
+            'validation_issues' => [],
+            'repair_attempts' => 0,
+            'repair_history' => [],
         ]);
 
         $absolutePath = Storage::disk('local')->path($job->stored_path);
         $text = $pdfExtractor->extract($absolutePath);
-        $result = $driver->extract($text, $job->snapshotFields());
+
+        $schemaFields = $job->snapshotFields();
+        $validationRules = $job->validation_rules_snapshot ?? [];
+        $confidenceThreshold = (float) ($job->confidence_threshold_snapshot ?? 0.75);
+        $maxRepairAttempts = max(0, (int) config('ai.max_repair_attempts', 2));
+
+        $result = $driver->extract($text, $schemaFields);
+        $totalProcessingTimeMs = $result->processingTimeMs;
+        $issues = $validator->validate($result->fields, $schemaFields, $validationRules, $confidenceThreshold);
+
+        $repairAttempts = 0;
+        $repairHistory = [];
+
+        while ($validator->hasErrors($issues) && $repairAttempts < $maxRepairAttempts) {
+            $repairAttempts++;
+            $issuesBefore = array_map(
+                static fn (ValidationIssue $issue): array => $issue->toArray(),
+                $issues,
+            );
+
+            $repairContext = $validator->buildRepairContext($issues, $result->fields);
+            $result = $driver->extract($text, $schemaFields, $repairContext);
+            $totalProcessingTimeMs += $result->processingTimeMs;
+
+            $issues = $validator->validate($result->fields, $schemaFields, $validationRules, $confidenceThreshold);
+
+            $repairHistory[] = [
+                'attempt' => $repairAttempts,
+                'issues_before_count' => count($issuesBefore),
+                'issues_before' => $issuesBefore,
+                'issues_after_count' => count($issues),
+                'processing_time_ms' => $result->processingTimeMs,
+            ];
+        }
+
+        $serializedIssues = array_map(
+            static fn (ValidationIssue $issue): array => $issue->toArray(),
+            $issues,
+        );
+
+        $finalStatus = $serializedIssues !== []
+            ? ExtractionStatus::NEEDS_REVIEW
+            : ExtractionStatus::COMPLETED;
 
         $job->update([
-            'status' => ExtractionStatus::COMPLETED,
+            'status' => $finalStatus,
             'extracted_data' => $result->fieldsToArray(),
+            'validation_issues' => $serializedIssues,
+            'repair_attempts' => $repairAttempts,
+            'repair_history' => $repairHistory,
             'driver' => $result->driver,
             'model' => $result->model,
-            'processing_time_ms' => $result->processingTimeMs,
+            'processing_time_ms' => $totalProcessingTimeMs,
             'completed_at' => now(),
         ]);
     }
