@@ -84,12 +84,20 @@ docker compose exec frontend npm run build
 
 ## Capturas de tela
 
-### Modo Arquivo Retrô
-![Interface do DocSchema AI no tema claro Arquivo Retrô](assets/screenshot-light.png)
+### Extração e revisão humana (Modo Arquivo Retrô)
+![Tela de extração e revisão de campos do DocSchema AI no tema claro Arquivo Retrô](assets/extracao.png)
+
+### Processamento em lote
+![Tela de processamento em lote com barra de progresso, alertas e exportação CSV/JSON](assets/lotes.png)
+
+### Telemetria e qualidade
+![Painel de telemetria com taxa de acerto direto, tokens consumidos e custo estimado](assets/telemetria.png)
+
+### Integrações (Webhooks e Chaves de API)
+![Tela de configuração de webhooks assinados com HMAC-SHA256 e geração de chaves de API Sanctum](assets/integracao.png)
 
 ### Modo Editorial Noturno
 ![Interface do DocSchema AI no tema escuro Editorial Noturno](assets/screenshot-dark.png)
-
 ## Autoria
 
 Desenvolvido por **Fran** — [@franboisefran](https://github.com/franboisefran)
