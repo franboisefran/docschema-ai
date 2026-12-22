@@ -16,10 +16,13 @@ class ExtractionJob extends Model
 
     protected $fillable = [
         'extraction_template_id',
+        'extraction_batch_id',
         'template_version',
         'original_filename',
         'stored_path',
         'file_size_bytes',
+        'file_sha256',
+        'reused_from_job_id',
         'status',
         'schema_snapshot',
         'validation_rules_snapshot',
@@ -32,6 +35,10 @@ class ExtractionJob extends Model
         'driver',
         'model',
         'processing_time_ms',
+        'prompt_tokens',
+        'completion_tokens',
+        'total_tokens',
+        'estimated_cost_usd',
         'error_message',
         'started_at',
         'completed_at',
@@ -47,6 +54,10 @@ class ExtractionJob extends Model
             'status' => ExtractionStatus::class,
             'file_size_bytes' => 'integer',
             'processing_time_ms' => 'integer',
+            'prompt_tokens' => 'integer',
+            'completion_tokens' => 'integer',
+            'total_tokens' => 'integer',
+            'estimated_cost_usd' => 'float',
             'schema_snapshot' => 'array',
             'validation_rules_snapshot' => 'array',
             'confidence_threshold_snapshot' => 'float',
@@ -66,6 +77,22 @@ class ExtractionJob extends Model
     public function template(): BelongsTo
     {
         return $this->belongsTo(ExtractionTemplate::class, 'extraction_template_id');
+    }
+
+    /**
+     * @return BelongsTo<ExtractionBatch, $this>
+     */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(ExtractionBatch::class, 'extraction_batch_id');
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function reusedFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reused_from_job_id');
     }
 
     /**

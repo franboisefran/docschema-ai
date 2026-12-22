@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Domain\Extraction\Enums\ExtractionStatus;
+use App\Domain\Extraction\Services\ExtractionJobSubmissionService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReviewExtractionJobRequest;
 use App\Http\Requests\StoreExtractionJobRequest;
@@ -34,6 +35,10 @@ class ExtractionJobController extends Controller
 
         if ($templateId = $request->string('template_id')->trim()->toString()) {
             $query->where('extraction_template_id', $templateId);
+        }
+
+        if ($batchId = $request->string('batch_id')->trim()->toString()) {
+            $query->where('extraction_batch_id', $batchId);
         }
 
         if ($search = $request->string('search')->trim()->toString()) {
@@ -80,36 +85,26 @@ class ExtractionJobController extends Controller
         );
     }
 
-    public function store(StoreExtractionJobRequest $request): JsonResponse
-    {
+    public function store(
+        StoreExtractionJobRequest $request,
+        ExtractionJobSubmissionService $submissionService,
+    ): JsonResponse {
         $template = ExtractionTemplate::findOrFail($request->validated('extraction_template_id'));
         $file = $request->file('file');
+        $forceReprocess = (bool) $request->boolean('force_reprocess', false);
 
-        $storedPath = $file->storeAs(
-            'extractions',
-            Str::uuid()->toString().'.pdf',
-            'local',
+        $submitted = $submissionService->submitUploadedFile(
+            template: $template,
+            file: $file,
+            forceReprocess: $forceReprocess,
         );
 
-        $job = ExtractionJob::create([
-            'extraction_template_id' => $template->id,
-            'template_version' => $template->version ?? 1,
-            'original_filename' => $file->getClientOriginalName(),
-            'stored_path' => $storedPath,
-            'file_size_bytes' => $file->getSize(),
-            'status' => ExtractionStatus::PENDING,
-            'schema_snapshot' => $template->fields,
-            'validation_rules_snapshot' => $template->validation_rules ?? [],
-            'confidence_threshold_snapshot' => $template->confidence_threshold ?? 0.75,
-        ]);
-
-        ProcessDocumentExtraction::dispatch($job->id);
-
-        $job->load('template');
+        $job = $submitted['job']->load('template');
 
         return (new ExtractionJobResource($job))
+            ->additional(['meta' => ['deduplicated' => $submitted['deduplicated']]])
             ->response()
-            ->setStatusCode(202);
+            ->setStatusCode($submitted['deduplicated'] ? 200 : 202);
     }
 
     public function review(ReviewExtractionJobRequest $request, ExtractionJob $extractionJob): ExtractionJobResource
@@ -133,10 +128,15 @@ class ExtractionJobController extends Controller
 
         $extractionJob->update([
             'status' => ExtractionStatus::PENDING,
+            'reused_from_job_id' => null,
             'error_message' => null,
             'validation_issues' => [],
             'repair_attempts' => 0,
             'repair_history' => [],
+            'prompt_tokens' => null,
+            'completion_tokens' => null,
+            'total_tokens' => null,
+            'estimated_cost_usd' => null,
             'started_at' => null,
             'completed_at' => null,
         ]);
@@ -152,11 +152,16 @@ class ExtractionJobController extends Controller
 
     public function destroy(ExtractionJob $extractionJob): JsonResponse
     {
-        if ($extractionJob->stored_path && Storage::disk('local')->exists($extractionJob->stored_path)) {
-            Storage::disk('local')->delete($extractionJob->stored_path);
-        }
-
+        $storedPath = $extractionJob->stored_path;
         $extractionJob->delete();
+
+        if (
+            $storedPath
+            && Storage::disk('local')->exists($storedPath)
+            && ExtractionJob::where('stored_path', $storedPath)->doesntExist()
+        ) {
+            Storage::disk('local')->delete($storedPath);
+        }
 
         return response()->json(status: 204);
     }

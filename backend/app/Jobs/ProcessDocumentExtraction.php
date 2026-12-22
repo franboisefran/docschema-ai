@@ -9,7 +9,9 @@ use App\Domain\Extraction\DTOs\ValidationIssue;
 use App\Domain\Extraction\Enums\ExtractionStatus;
 use App\Domain\Extraction\Services\ExtractionValidator;
 use App\Domain\Extraction\Services\PdfTextExtractor;
+use App\Domain\Extraction\Services\TokenCostCalculator;
 use App\Models\ExtractionJob;
+use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
@@ -17,7 +19,7 @@ use Throwable;
 
 class ProcessDocumentExtraction implements ShouldQueue
 {
-    use Queueable;
+    use Batchable, Queueable;
 
     public int $tries = 3;
 
@@ -39,7 +41,14 @@ class ProcessDocumentExtraction implements ShouldQueue
         PdfTextExtractor $pdfExtractor,
         AiExtractorDriver $driver,
         ExtractionValidator $validator,
+        ?TokenCostCalculator $costCalculator = null,
     ): void {
+        if ($this->batch()?->cancelled()) {
+            return;
+        }
+
+        $costCalculator ??= new TokenCostCalculator;
+
         $job = ExtractionJob::find($this->extractionJobId);
 
         if ($job === null) {
@@ -55,6 +64,8 @@ class ProcessDocumentExtraction implements ShouldQueue
             'repair_history' => [],
         ]);
 
+        $job->batch?->refreshStatus();
+
         $absolutePath = Storage::disk('local')->path($job->stored_path);
         $text = $pdfExtractor->extract($absolutePath);
 
@@ -65,6 +76,10 @@ class ProcessDocumentExtraction implements ShouldQueue
 
         $result = $driver->extract($text, $schemaFields);
         $totalProcessingTimeMs = $result->processingTimeMs;
+        $promptTokens = $result->promptTokens;
+        $completionTokens = $result->completionTokens;
+        $totalTokens = $result->totalTokens;
+
         $issues = $validator->validate($result->fields, $schemaFields, $validationRules, $confidenceThreshold);
 
         $repairAttempts = 0;
@@ -80,6 +95,18 @@ class ProcessDocumentExtraction implements ShouldQueue
             $repairContext = $validator->buildRepairContext($issues, $result->fields);
             $result = $driver->extract($text, $schemaFields, $repairContext);
             $totalProcessingTimeMs += $result->processingTimeMs;
+
+            if ($result->promptTokens !== null) {
+                $promptTokens = ($promptTokens ?? 0) + $result->promptTokens;
+            }
+
+            if ($result->completionTokens !== null) {
+                $completionTokens = ($completionTokens ?? 0) + $result->completionTokens;
+            }
+
+            if ($result->totalTokens !== null) {
+                $totalTokens = ($totalTokens ?? 0) + $result->totalTokens;
+            }
 
             $issues = $validator->validate($result->fields, $schemaFields, $validationRules, $confidenceThreshold);
 
@@ -101,6 +128,12 @@ class ProcessDocumentExtraction implements ShouldQueue
             ? ExtractionStatus::NEEDS_REVIEW
             : ExtractionStatus::COMPLETED;
 
+        $estimatedCostUsd = $costCalculator->calculate(
+            $result->model,
+            $promptTokens,
+            $completionTokens,
+        );
+
         $job->update([
             'status' => $finalStatus,
             'extracted_data' => $result->fieldsToArray(),
@@ -110,16 +143,30 @@ class ProcessDocumentExtraction implements ShouldQueue
             'driver' => $result->driver,
             'model' => $result->model,
             'processing_time_ms' => $totalProcessingTimeMs,
+            'prompt_tokens' => $promptTokens,
+            'completion_tokens' => $completionTokens,
+            'total_tokens' => $totalTokens,
+            'estimated_cost_usd' => $estimatedCostUsd,
             'completed_at' => now(),
         ]);
+
+        $job->batch?->refreshStatus();
     }
 
     public function failed(?Throwable $exception): void
     {
-        ExtractionJob::whereKey($this->extractionJobId)->update([
+        $job = ExtractionJob::find($this->extractionJobId);
+
+        if ($job === null) {
+            return;
+        }
+
+        $job->update([
             'status' => ExtractionStatus::FAILED,
             'error_message' => $exception?->getMessage() ?? 'Unknown extraction error',
             'completed_at' => now(),
         ]);
+
+        $job->batch?->refreshStatus();
     }
 }

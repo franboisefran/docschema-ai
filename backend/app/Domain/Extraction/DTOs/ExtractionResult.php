@@ -16,6 +16,9 @@ final readonly class ExtractionResult
         public string $model,
         public int $processingTimeMs,
         public array $rawResponse = [],
+        public ?int $promptTokens = null,
+        public ?int $completionTokens = null,
+        public ?int $totalTokens = null,
     ) {}
 
     /**

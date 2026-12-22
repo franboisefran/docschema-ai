@@ -125,6 +125,17 @@ final class GeminiDriver implements AiExtractorDriver
             );
         }
 
+        $usage = is_array($payload['usageMetadata'] ?? null) ? $payload['usageMetadata'] : [];
+        $promptTokens = isset($usage['promptTokenCount']) && is_numeric($usage['promptTokenCount'])
+            ? (int) $usage['promptTokenCount']
+            : null;
+        $completionTokens = isset($usage['candidatesTokenCount']) && is_numeric($usage['candidatesTokenCount'])
+            ? (int) $usage['candidatesTokenCount']
+            : null;
+        $totalTokens = isset($usage['totalTokenCount']) && is_numeric($usage['totalTokenCount'])
+            ? (int) $usage['totalTokenCount']
+            : (($promptTokens !== null || $completionTokens !== null) ? ($promptTokens ?? 0) + ($completionTokens ?? 0) : null);
+
         $elapsedMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
 
         return new ExtractionResult(
@@ -133,6 +144,9 @@ final class GeminiDriver implements AiExtractorDriver
             model: $this->model,
             processingTimeMs: $elapsedMs,
             rawResponse: is_array($payload) ? $payload : [],
+            promptTokens: $promptTokens,
+            completionTokens: $completionTokens,
+            totalTokens: $totalTokens,
         );
     }
 

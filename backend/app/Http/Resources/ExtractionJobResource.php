@@ -21,6 +21,7 @@ class ExtractionJobResource extends JsonResource
         return [
             'id' => $this->id,
             'extraction_template_id' => $this->extraction_template_id,
+            'extraction_batch_id' => $this->extraction_batch_id,
             'template_version' => $this->template_version ?? 1,
             'template' => $this->whenLoaded('template', fn () => [
                 'id' => $this->template?->id,
@@ -30,6 +31,9 @@ class ExtractionJobResource extends JsonResource
             ]),
             'original_filename' => $this->original_filename,
             'file_size_bytes' => $this->file_size_bytes,
+            'file_sha256' => $this->file_sha256,
+            'reused_from_job_id' => $this->reused_from_job_id,
+            'is_deduplicated' => $this->reused_from_job_id !== null,
             'status' => $this->status->value,
             'schema_snapshot' => $this->schema_snapshot,
             'validation_rules_snapshot' => $this->validation_rules_snapshot ?? [],
@@ -42,6 +46,10 @@ class ExtractionJobResource extends JsonResource
             'driver' => $this->driver,
             'model' => $this->model,
             'processing_time_ms' => $this->processing_time_ms,
+            'prompt_tokens' => $this->prompt_tokens,
+            'completion_tokens' => $this->completion_tokens,
+            'total_tokens' => $this->total_tokens,
+            'estimated_cost_usd' => $this->estimated_cost_usd,
             'error_message' => $this->error_message,
             'started_at' => $this->started_at?->toISOString(),
             'completed_at' => $this->completed_at?->toISOString(),
