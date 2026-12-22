@@ -18,6 +18,8 @@ class ExtractionJobResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $reviewDiff = $this->review_diff ?? [];
+
         return [
             'id' => $this->id,
             'extraction_template_id' => $this->extraction_template_id,
@@ -43,6 +45,9 @@ class ExtractionJobResource extends JsonResource
             'repair_attempts' => $this->repair_attempts ?? 0,
             'repair_history' => $this->repair_history ?? [],
             'reviewed_data' => $this->reviewed_data,
+            'review_diff' => $reviewDiff,
+            'review_diff_count' => is_array($reviewDiff) ? count($reviewDiff) : 0,
+            'reviewed_at' => $this->reviewed_at?->toISOString(),
             'driver' => $this->driver,
             'model' => $this->model,
             'processing_time_ms' => $this->processing_time_ms,

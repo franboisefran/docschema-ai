@@ -8,6 +8,7 @@ use App\Domain\Extraction\Enums\ExtractionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ExtractionBatch;
 use App\Models\ExtractionJob;
+use App\Models\WebhookEndpoint;
 use Illuminate\Http\JsonResponse;
 
 class MetricsController extends Controller
@@ -24,6 +25,8 @@ class MetricsController extends Controller
         $failedJobs = 0;
         $inFlightJobs = 0;
         $deduplicatedJobs = 0;
+        $reviewedJobs = 0;
+        $humanEditedFieldsCount = 0;
 
         $processedCount = 0;
         $firstPassHits = 0;
@@ -42,11 +45,28 @@ class MetricsController extends Controller
         /** @var array<string, array{field: string, code: string, count: int}> $issueBreakdown */
         $issueBreakdown = [];
 
+        /** @var array<string, int> $editedFieldsBreakdown */
+        $editedFieldsBreakdown = [];
+
         foreach ($jobs as $job) {
             $isDeduplicated = $job->reused_from_job_id !== null;
 
             if ($isDeduplicated) {
                 $deduplicatedJobs++;
+            }
+
+            if ($job->reviewed_at !== null || ! empty($job->reviewed_data)) {
+                $reviewedJobs++;
+            }
+
+            foreach (($job->review_diff ?? []) as $diffEntry) {
+                if (! is_array($diffEntry) || ! is_string($diffEntry['field'] ?? null)) {
+                    continue;
+                }
+
+                $fieldName = $diffEntry['field'];
+                $editedFieldsBreakdown[$fieldName] = ($editedFieldsBreakdown[$fieldName] ?? 0) + 1;
+                $humanEditedFieldsCount++;
             }
 
             match ($job->status) {
@@ -171,16 +191,29 @@ class MetricsController extends Controller
         usort($topIssues, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
         $topIssues = array_slice($topIssues, 0, 10);
 
+        arsort($editedFieldsBreakdown);
+        $mostEditedFields = [];
+
+        foreach (array_slice($editedFieldsBreakdown, 0, 10, true) as $field => $count) {
+            $mostEditedFields[] = [
+                'field' => $field,
+                'edits_count' => $count,
+            ];
+        }
+
         return response()->json([
             'data' => [
                 'summary' => [
                     'total_jobs' => $totalJobs,
                     'total_batches' => ExtractionBatch::query()->count(),
+                    'active_webhooks' => WebhookEndpoint::query()->where('is_active', true)->count(),
                     'completed_jobs' => $completedJobs,
                     'needs_review_jobs' => $needsReviewJobs,
                     'failed_jobs' => $failedJobs,
                     'in_flight_jobs' => $inFlightJobs,
                     'deduplicated_jobs' => $deduplicatedJobs,
+                    'reviewed_jobs' => $reviewedJobs,
+                    'human_edited_fields_count' => $humanEditedFieldsCount,
                     'first_pass_accuracy_rate' => $firstPassRate,
                     'self_healing_triggered_jobs' => $repairTriggered,
                     'self_healing_recovery_rate' => $selfHealingRecoveryRate,
@@ -192,6 +225,7 @@ class MetricsController extends Controller
                 ],
                 'by_template' => $templateRows,
                 'top_validation_issues' => $topIssues,
+                'most_edited_fields' => $mostEditedFields,
             ],
         ]);
     }

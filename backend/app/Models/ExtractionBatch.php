@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Extraction\Enums\ExtractionStatus;
+use App\Domain\Extraction\Services\WebhookDispatcher;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -54,6 +55,8 @@ class ExtractionBatch extends Model
 
     public function refreshStatus(): void
     {
+        $wasFinished = $this->finished_at !== null;
+
         $counts = $this->jobs()
             ->selectRaw('status, count(*) as total')
             ->groupBy('status')
@@ -83,6 +86,10 @@ class ExtractionBatch extends Model
                 'status' => $status,
                 'finished_at' => $this->finished_at ?? now(),
             ]);
+
+            if (! $wasFinished) {
+                app(WebhookDispatcher::class)->dispatchBatchCompleted($this->fresh() ?? $this);
+            }
 
             return;
         }

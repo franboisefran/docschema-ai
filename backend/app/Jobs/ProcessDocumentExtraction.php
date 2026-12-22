@@ -10,6 +10,7 @@ use App\Domain\Extraction\Enums\ExtractionStatus;
 use App\Domain\Extraction\Services\ExtractionValidator;
 use App\Domain\Extraction\Services\PdfTextExtractor;
 use App\Domain\Extraction\Services\TokenCostCalculator;
+use App\Domain\Extraction\Services\WebhookDispatcher;
 use App\Models\ExtractionJob;
 use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -42,12 +43,14 @@ class ProcessDocumentExtraction implements ShouldQueue
         AiExtractorDriver $driver,
         ExtractionValidator $validator,
         ?TokenCostCalculator $costCalculator = null,
+        ?WebhookDispatcher $webhookDispatcher = null,
     ): void {
         if ($this->batch()?->cancelled()) {
             return;
         }
 
         $costCalculator ??= new TokenCostCalculator;
+        $webhookDispatcher ??= new WebhookDispatcher;
 
         $job = ExtractionJob::find($this->extractionJobId);
 
@@ -150,6 +153,13 @@ class ProcessDocumentExtraction implements ShouldQueue
             'completed_at' => now(),
         ]);
 
+        $job->refresh();
+
+        $webhookEvent = $finalStatus === ExtractionStatus::NEEDS_REVIEW
+            ? 'extraction.needs_review'
+            : 'extraction.completed';
+
+        $webhookDispatcher->dispatchJobEvent($webhookEvent, $job);
         $job->batch?->refreshStatus();
     }
 
@@ -167,6 +177,8 @@ class ProcessDocumentExtraction implements ShouldQueue
             'completed_at' => now(),
         ]);
 
+        $job->refresh();
+        app(WebhookDispatcher::class)->dispatchJobEvent('extraction.failed', $job);
         $job->batch?->refreshStatus();
     }
 }

@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Extraction\Enums\ExtractionStatus;
 use App\Domain\Extraction\Services\ExtractionJobSubmissionService;
+use App\Domain\Extraction\Services\ReviewDiffCalculator;
+use App\Domain\Extraction\Services\WebhookDispatcher;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReviewExtractionJobRequest;
 use App\Http\Requests\StoreExtractionJobRequest;
@@ -107,13 +109,32 @@ class ExtractionJobController extends Controller
             ->setStatusCode($submitted['deduplicated'] ? 200 : 202);
     }
 
-    public function review(ReviewExtractionJobRequest $request, ExtractionJob $extractionJob): ExtractionJobResource
-    {
-        $extractionJob->update([
-            'reviewed_data' => $request->validated('reviewed_data'),
-        ]);
+    public function review(
+        ReviewExtractionJobRequest $request,
+        ExtractionJob $extractionJob,
+        ReviewDiffCalculator $diffCalculator,
+        WebhookDispatcher $webhookDispatcher,
+    ): ExtractionJobResource {
+        $reviewedData = $request->validated('reviewed_data');
+        $diff = $diffCalculator->compute($extractionJob->extracted_data ?? [], $reviewedData);
+        $shouldApprove = $request->boolean('approve', true);
 
+        $updates = [
+            'reviewed_data' => $reviewedData,
+            'review_diff' => $diff,
+            'reviewed_at' => now(),
+        ];
+
+        if ($shouldApprove && $extractionJob->status === ExtractionStatus::NEEDS_REVIEW) {
+            $updates['status'] = ExtractionStatus::COMPLETED;
+        }
+
+        $extractionJob->update($updates);
+        $extractionJob->refresh();
         $extractionJob->load('template');
+
+        $webhookDispatcher->dispatchJobEvent('extraction.reviewed', $extractionJob);
+        $extractionJob->batch?->refreshStatus();
 
         return new ExtractionJobResource($extractionJob);
     }

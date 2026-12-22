@@ -20,6 +20,7 @@ class ReviewExtractionJobRequest extends FormRequest
     {
         return [
             'reviewed_data' => ['required', 'array'],
+            'approve' => ['sometimes', 'boolean'],
         ];
     }
 }

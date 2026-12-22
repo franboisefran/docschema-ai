@@ -32,6 +32,8 @@ class ExtractionJob extends Model
         'repair_attempts',
         'repair_history',
         'reviewed_data',
+        'review_diff',
+        'reviewed_at',
         'driver',
         'model',
         'processing_time_ms',
@@ -66,6 +68,8 @@ class ExtractionJob extends Model
             'repair_attempts' => 'integer',
             'repair_history' => 'array',
             'reviewed_data' => 'array',
+            'review_diff' => 'array',
+            'reviewed_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
