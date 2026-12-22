@@ -7,6 +7,9 @@ namespace App\Providers;
 use App\Domain\Extraction\Contracts\AiExtractorDriver;
 use App\Domain\Extraction\Drivers\GeminiDriver;
 use App\Domain\Extraction\Services\JsonSchemaBuilder;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 
@@ -32,6 +35,18 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        //
+        RateLimiter::for('extractions', function (Request $request): array {
+            $key = $request->user()?->id
+                ? 'user:'.$request->user()->id
+                : 'ip:'.$request->ip();
+
+            $perMinute = (int) config('ai.guardrails.rate_limit_per_minute', 10);
+            $perDay = (int) config('ai.guardrails.rate_limit_per_day', 60);
+
+            return [
+                Limit::perMinute($perMinute)->by($key),
+                Limit::perDay($perDay)->by($key),
+            ];
+        });
     }
 }

@@ -79,6 +79,7 @@ final class GeminiDriver implements AiExtractorDriver
                 ],
                 'generationConfig' => [
                     'temperature' => 0.1,
+                    'maxOutputTokens' => (int) config('ai.guardrails.max_output_tokens', 4096),
                     'responseMimeType' => 'application/json',
                     'responseSchema' => $this->schemaBuilder->build($fields),
                 ],

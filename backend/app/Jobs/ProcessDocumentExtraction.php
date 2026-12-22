@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Domain\Extraction\Contracts\AiExtractorDriver;
 use App\Domain\Extraction\DTOs\ValidationIssue;
 use App\Domain\Extraction\Enums\ExtractionStatus;
+use App\Domain\Extraction\Services\AiBudgetGuard;
 use App\Domain\Extraction\Services\ExtractionValidator;
 use App\Domain\Extraction\Services\PdfTextExtractor;
 use App\Domain\Extraction\Services\TokenCostCalculator;
@@ -44,6 +45,7 @@ class ProcessDocumentExtraction implements ShouldQueue
         ExtractionValidator $validator,
         ?TokenCostCalculator $costCalculator = null,
         ?WebhookDispatcher $webhookDispatcher = null,
+        ?AiBudgetGuard $budgetGuard = null,
     ): void {
         if ($this->batch()?->cancelled()) {
             return;
@@ -51,6 +53,7 @@ class ProcessDocumentExtraction implements ShouldQueue
 
         $costCalculator ??= new TokenCostCalculator;
         $webhookDispatcher ??= new WebhookDispatcher;
+        $budgetGuard ??= new AiBudgetGuard;
 
         $job = ExtractionJob::find($this->extractionJobId);
 
@@ -71,6 +74,8 @@ class ProcessDocumentExtraction implements ShouldQueue
 
         $absolutePath = Storage::disk('local')->path($job->stored_path);
         $text = $pdfExtractor->extract($absolutePath);
+        $budgetGuard->assertInputWithinLimit($text);
+        $budgetGuard->assertWithinDailyBudget();
 
         $schemaFields = $job->snapshotFields();
         $validationRules = $job->validation_rules_snapshot ?? [];
