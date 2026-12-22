@@ -1,10 +1,25 @@
-import type { ExtractionJob } from '../types/extraction';
+import type { ExtractionJob, FieldValue } from '../types/extraction';
 
-type FlatValue = string | number | boolean | null;
-
-function escapeCsvCell(value: FlatValue | undefined): string {
+function formatFieldForCsv(value: FieldValue | undefined): string {
   if (value === null || value === undefined) return '';
-  const text = String(value);
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+
+  if (Array.isArray(value)) {
+    const allScalars = value.every(
+      (item) => typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean',
+    );
+    if (allScalars) {
+      return value.map((item) => String(item)).join('; ');
+    }
+    return JSON.stringify(value);
+  }
+
+  return JSON.stringify(value);
+}
+
+function escapeCsvCell(value: FieldValue | undefined): string {
+  const text = formatFieldForCsv(value);
   if (/[",\r\n;]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
@@ -12,7 +27,6 @@ function escapeCsvCell(value: FlatValue | undefined): string {
 }
 
 function downloadCsvFile(content: string, filename: string): void {
-  // \uFEFF garante que Excel e Planilhas reconheçam acentos em UTF-8
   const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -22,8 +36,8 @@ function downloadCsvFile(content: string, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function resolveJobValues(job: ExtractionJob): Record<string, FlatValue> {
-  const result: Record<string, FlatValue> = {};
+export function resolveJobValues(job: ExtractionJob): Record<string, FieldValue> {
+  const result: Record<string, FieldValue> = {};
   for (const field of job.schema_snapshot) {
     const reviewed = job.reviewed_data?.[field.name];
     const extracted = job.extracted_data?.[field.name]?.value;
@@ -34,16 +48,16 @@ export function resolveJobValues(job: ExtractionJob): Record<string, FlatValue> 
 
 export function exportJobToCsv(
   job: ExtractionJob,
-  values?: Record<string, FlatValue>,
+  values?: Record<string, FieldValue>,
 ): void {
   const data = values ?? resolveJobValues(job);
   const fieldKeys = job.schema_snapshot.map((f) => f.name);
   const headers = ['arquivo', 'template', 'status', ...fieldKeys];
-  const row = [
+  const row: FieldValue[] = [
     job.original_filename,
     job.template?.name ?? '',
     job.status,
-    ...fieldKeys.map((key) => data[key]),
+    ...fieldKeys.map((key) => data[key] ?? null),
   ];
 
   const csv = [
@@ -70,17 +84,17 @@ export function exportBatchToCsv(jobs: ExtractionJob[], label = 'extracoes'): vo
     }
   }
 
-  const headers = ['arquivo', 'template', 'processado_em', ...dynamicKeys];
+  const headers = ['arquivo', 'template', 'status', 'processado_em', ...dynamicKeys];
   const rows = jobs.map((job) => {
     const data = resolveJobValues(job);
-    return [
+    const values: FieldValue[] = [
       job.original_filename,
       job.template?.name ?? '',
+      job.status,
       job.completed_at ?? job.created_at ?? '',
-      ...dynamicKeys.map((key) => data[key]),
-    ]
-      .map(escapeCsvCell)
-      .join(',');
+      ...dynamicKeys.map((key) => data[key] ?? null),
+    ];
+    return values.map(escapeCsvCell).join(',');
   });
 
   const csv = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');

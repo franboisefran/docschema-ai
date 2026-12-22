@@ -1,33 +1,54 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   FileSpreadsheet,
+  FileText,
   History,
+  Layers,
   Moon,
   Plus,
   Sun,
   Trash2,
+  Webhook,
+  Zap,
 } from 'lucide-react';
+import { BatchesView } from './components/BatchesView';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ExtractionViewer } from './components/ExtractionViewer';
+import { IntegrationsView } from './components/IntegrationsView';
+import { MetricsView } from './components/MetricsView';
 import { NewTemplateModal } from './components/NewTemplateModal';
 import { StatusStamp } from './components/StatusStamp';
 import { UploadPanel } from './components/UploadPanel';
 import {
+  API_BASE,
+  createBatch,
   createExtraction,
   createTemplate,
   deleteExtraction,
   deleteTemplate,
+  extractSample,
   getExtraction,
+  getMetrics,
+  listBatches,
   listExtractions,
+  listSamples,
   listTemplates,
   retryExtraction,
   reviewExtraction,
   updateTemplate,
   type TemplatePayload,
 } from './services/api';
-import type { ExtractionJob, ExtractionTemplate } from './types/extraction';
+import type {
+  ExtractionBatch,
+  ExtractionJob,
+  ExtractionTemplate,
+  FieldValue,
+  MetricsData,
+  SampleDocument,
+} from './types/extraction';
 import { exportBatchToCsv } from './utils/csv';
 
 interface ConfirmDialogState {
@@ -38,24 +59,29 @@ interface ConfirmDialogState {
   onConfirm: () => Promise<void>;
 }
 
+type AppSection = 'workspace' | 'batches' | 'metrics' | 'integrations';
+
 const AUTHOR_HANDLE = '@franboisefran';
 const AUTHOR_URL = 'https://github.com/franboisefran';
-const API_DOCS_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api').replace(
-  /\/api\/?$/,
-  '/docs/api',
-);
+const API_DOCS_URL = API_BASE.replace(/\/api\/?$/, '/docs/api');
 
 export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('docschema-theme') as 'light' | 'dark') || 'light';
   });
 
+  const [activeSection, setActiveSection] = useState<AppSection>('workspace');
+
   const [templates, setTemplates] = useState<ExtractionTemplate[]>([]);
+  const [samples, setSamples] = useState<SampleDocument[]>([]);
+  const [batches, setBatches] = useState<ExtractionBatch[]>([]);
+  const [metrics, setMetrics] = useState<MetricsData | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [jobs, setJobs] = useState<ExtractionJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
 
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<ExtractionTemplate | null>(null);
@@ -80,10 +106,34 @@ export function App() {
     });
   }, [jobs, searchQuery, statusFilter, templateFilter]);
 
-  const completedFilteredJobs = useMemo(
-    () => filteredJobs.filter((j) => j.status === 'completed'),
+  const exportableFilteredJobs = useMemo(
+    () =>
+      filteredJobs.filter((j) => j.status === 'completed' || j.status === 'needs_review'),
     [filteredJobs],
   );
+
+  const activeBatchesCount = useMemo(
+    () => batches.filter((b) => b.status === 'pending' || b.status === 'processing').length,
+    [batches],
+  );
+
+  const refreshMetrics = useCallback(async () => {
+    try {
+      const loaded = await getMetrics();
+      setMetrics(loaded);
+    } catch {
+      // Silencia erro transitório de telemetria
+    }
+  }, []);
+
+  const refreshBatches = useCallback(async () => {
+    try {
+      const loaded = await listBatches();
+      setBatches(loaded);
+    } catch {
+      // Silencia erro transitório de lotes
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -93,52 +143,145 @@ export function App() {
   useEffect(() => {
     async function bootstrap() {
       try {
-        const [loadedTemplates, loadedJobs] = await Promise.all([
-          listTemplates(),
-          listExtractions(),
-        ]);
+        const [loadedTemplates, loadedJobs, loadedSamples, loadedBatches, loadedMetrics] =
+          await Promise.all([
+            listTemplates(),
+            listExtractions(),
+            listSamples().catch(() => [] as SampleDocument[]),
+            listBatches().catch(() => [] as ExtractionBatch[]),
+            getMetrics().catch(() => null),
+          ]);
+
         setTemplates(loadedTemplates);
-          setJobs(loadedJobs);
-          if (loadedJobs.length > 0) {
-            setSelectedJobId(loadedJobs[0].id);
-          }
+        setJobs(loadedJobs);
+        setSamples(loadedSamples);
+        setBatches(loadedBatches);
+        setMetrics(loadedMetrics);
+
+        if (loadedJobs.length > 0) {
+          setSelectedJobId(loadedJobs[0].id);
+        }
       } catch (err) {
-        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API.');
+        setApiError(err instanceof Error ? err.message : 'Falha ao conectar na API');
       }
     }
 
     bootstrap();
   }, []);
 
-  // Polling automático a cada 2s enquanto houver job pendente ou processando
+  // Polling automático a cada 2s enquanto houver job ou lote em andamento
   useEffect(() => {
     const activeJobs = jobs.filter(
       (j) => j.status === 'pending' || j.status === 'processing',
     );
-    if (activeJobs.length === 0) return;
+    const hasActiveBatches = batches.some(
+      (b) => b.status === 'pending' || b.status === 'processing',
+    );
+
+    if (activeJobs.length === 0 && !hasActiveBatches) return;
 
     const timer = window.setInterval(async () => {
       try {
-        const updated = await Promise.all(activeJobs.map((j) => getExtraction(j.id)));
-        const byId = new Map(updated.map((j) => [j.id, j]));
-        setJobs((prev) => prev.map((j) => byId.get(j.id) ?? j));
+        if (activeJobs.length > 0) {
+          const updated = await Promise.all(activeJobs.map((j) => getExtraction(j.id)));
+          const byId = new Map(updated.map((j) => [j.id, j]));
+          setJobs((prev) => prev.map((j) => byId.get(j.id) ?? j));
+        }
+
+        if (hasActiveBatches) {
+          const [loadedBatches, loadedJobs] = await Promise.all([
+            listBatches(),
+            listExtractions(),
+          ]);
+          setBatches(loadedBatches);
+          setJobs(loadedJobs);
+        }
+
+        await refreshMetrics();
       } catch {
         // Silencia erro transitório de polling
       }
     }, 2000);
 
     return () => window.clearInterval(timer);
-  }, [jobs]);
+  }, [jobs, batches, refreshMetrics]);
 
-  async function handleUpload(file: File) {
+  async function handleUploadSingle(file: File, forceReprocess: boolean) {
     setApiError(null);
+    setInfoNotice(null);
     setIsUploading(true);
     try {
-      const created = await createExtraction(selectedTemplateId, file);
+      const { job: created, deduplicated } = await createExtraction(
+        selectedTemplateId,
+        file,
+        forceReprocess,
+      );
       setJobs((prev) => [created, ...prev]);
       setSelectedJobId(created.id);
+      if (deduplicated) {
+        setInfoNotice(
+          `Cache SHA-256 acionado para "${created.original_filename}": resultado reaproveitado com 0 tokens`,
+        );
+      }
+      await refreshMetrics();
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
+      setApiError(err instanceof Error ? err.message : 'Erro ao enviar arquivo');
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  async function handleUploadBatch(
+    files: File[],
+    batchName: string,
+    forceReprocess: boolean,
+  ) {
+    setApiError(null);
+    setInfoNotice(null);
+    setIsUploading(true);
+    try {
+      const createdBatch = await createBatch(selectedTemplateId, files, {
+        name: batchName,
+        forceReprocess,
+      });
+      setBatches((prev) => [createdBatch, ...prev]);
+      const reloadedJobs = await listExtractions();
+      setJobs(reloadedJobs);
+      if (reloadedJobs.length > 0) {
+        setSelectedJobId(reloadedJobs[0].id);
+      }
+      setInfoNotice(
+        `Lote "${createdBatch.name}" criado com ${createdBatch.total_files} arquivos (${createdBatch.deduplicated_files} reaproveitados do cache)`,
+      );
+      setActiveSection('batches');
+      await refreshMetrics();
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Erro ao enviar lote');
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  async function handleRunSample(slug: string, forceReprocess: boolean) {
+    setApiError(null);
+    setInfoNotice(null);
+    setIsUploading(true);
+    try {
+      const { job: created, deduplicated } = await extractSample(slug, forceReprocess);
+      setJobs((prev) => [created, ...prev]);
+      setSelectedJobId(created.id);
+      if (deduplicated) {
+        setInfoNotice(
+          `Amostra "${created.original_filename}" carregada instantaneamente via cache SHA-256`,
+        );
+      } else {
+        setInfoNotice(
+          `PDF de amostra "${created.original_filename}" gerado e enfileirado no worker`,
+        );
+      }
+      await refreshMetrics();
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Erro ao executar amostra');
     } finally {
       setIsUploading(false);
     }
@@ -146,10 +289,12 @@ export function App() {
 
   async function handleSaveReview(
     jobId: string,
-    reviewedData: Record<string, string | number | boolean | null>,
+    reviewedData: Record<string, FieldValue>,
+    approve = true,
   ) {
-    const updated = await reviewExtraction(jobId, reviewedData);
+    const updated = await reviewExtraction(jobId, reviewedData, approve);
     setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+    await refreshMetrics();
   }
 
   async function handleRetry(jobId: string) {
@@ -168,8 +313,9 @@ export function App() {
         }
         return next;
       });
+      await refreshMetrics();
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Erro ao excluir extração.');
+      setApiError(err instanceof Error ? err.message : 'Erro ao excluir extração');
     }
   }
 
@@ -181,7 +327,7 @@ export function App() {
       title: 'Excluir extração',
       targetName: target.original_filename,
       message:
-        'Esta ação remove o registro do histórico e apaga o arquivo PDF armazenado no servidor.',
+        'Esta ação remove o registro do histórico e apaga o arquivo PDF armazenado quando não houver outros jobs referenciando o mesmo arquivo',
       confirmLabel: 'Excluir extração',
       onConfirm: () => executeDeleteJob(jobId),
     });
@@ -228,7 +374,7 @@ export function App() {
   function requestDeleteTemplate(template: ExtractionTemplate) {
     setConfirmDialog({
       title: 'Excluir template',
-      targetName: `${template.name} (${template.fields.length} campos)`,
+      targetName: `${template.name} (${template.fields.length} campos · v${template.version ?? 1})`,
       message:
         'O schema será removido da lista, mas as extrações já processadas continuam preservadas no histórico',
       confirmLabel: 'Excluir template',
@@ -249,7 +395,16 @@ export function App() {
 
   function handleBatchExport() {
     const selectedFilterTemplate = templates.find((t) => t.id === templateFilter);
-    exportBatchToCsv(completedFilteredJobs, selectedFilterTemplate?.name ?? 'extracoes');
+    exportBatchToCsv(exportableFilteredJobs, selectedFilterTemplate?.name ?? 'extracoes');
+  }
+
+  async function handleOpenJobFromBatch(jobId: string) {
+    if (!jobs.some((j) => j.id === jobId)) {
+      const loaded = await getExtraction(jobId);
+      setJobs((prev) => [loaded, ...prev]);
+    }
+    setSelectedJobId(jobId);
+    setActiveSection('workspace');
   }
 
   return (
@@ -262,6 +417,46 @@ export function App() {
             <div className="brand-sub">Extração Estruturada de Documentos</div>
           </div>
         </div>
+
+        <nav className="topbar-nav" aria-label="Navegação principal">
+          <button
+            type="button"
+            className={`nav-tab ${activeSection === 'workspace' ? 'active' : ''}`}
+            onClick={() => setActiveSection('workspace')}
+          >
+            <FileText size={14} /> Extração
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeSection === 'batches' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveSection('batches');
+              refreshBatches();
+            }}
+          >
+            <Layers size={14} /> Lotes
+            {activeBatchesCount > 0 && (
+              <span className="nav-badge">{activeBatchesCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeSection === 'metrics' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveSection('metrics');
+              refreshMetrics();
+            }}
+          >
+            <BarChart3 size={14} /> Telemetria
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeSection === 'integrations' ? 'active' : ''}`}
+            onClick={() => setActiveSection('integrations')}
+          >
+            <Webhook size={14} /> Integrações
+          </button>
+        </nav>
 
         <div className="topbar-actions">
           <button
@@ -285,139 +480,182 @@ export function App() {
         </div>
       </header>
 
-      <main className={`main-grid ${isPdfOpen ? 'main-grid--wide' : ''}`}>
-        <aside className="stack-md">
-          {apiError && <div className="alert-error">{apiError}</div>}
-
-          <UploadPanel
-            templates={templates}
-            selectedTemplateId={selectedTemplateId}
-            onSelectTemplate={setSelectedTemplateId}
-            onEditTemplate={(template) => {
-              setEditingTemplate(template);
-              setIsTemplateModalOpen(true);
-            }}
-            onDeleteTemplate={requestDeleteTemplate}
-            onUpload={handleUpload}
-            isUploading={isUploading}
-          />
-
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <History size={17} /> Histórico ({filteredJobs.length})
-              </h2>
-
-              <button
-                type="button"
-                className="btn btn-sm btn-sage"
-                onClick={handleBatchExport}
-                disabled={completedFilteredJobs.length === 0}
-                title="Exportar todas as extrações concluídas exibidas em um único CSV"
-              >
-                <FileSpreadsheet size={13} /> CSV ({completedFilteredJobs.length})
-              </button>
-            </div>
-
-            <div className="history-filters">
-              <input
-                type="search"
-                className="input input-sm"
-                placeholder="Buscar por nome do arquivo..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-
-              <div className="history-filter-row">
-                <select
-                  className="select select-sm"
-                  value={templateFilter}
-                  onChange={(e) => setTemplateFilter(e.target.value)}
-                  aria-label="Filtrar por template"
+      {activeSection === 'workspace' ? (
+        <main className={`main-grid ${isPdfOpen ? 'main-grid--wide' : ''}`}>
+          <aside className="stack-md">
+            {apiError && <div className="alert-error">{apiError}</div>}
+            {infoNotice && (
+              <div className="alert-success row-between">
+                <span>{infoNotice}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setInfoNotice(null)}
                 >
-                  <option value="">Todos templates</option>
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="select select-sm"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  aria-label="Filtrar por status"
-                >
-                  <option value="">Todos status</option>
-                  <option value="completed">Concluído</option>
-                  <option value="processing">Processando</option>
-                  <option value="pending">Pendente</option>
-                  <option value="failed">Falhou</option>
-                </select>
-              </div>
-            </div>
-
-            {filteredJobs.length === 0 ? (
-              <p className="muted">
-                {jobs.length === 0
-                  ? 'Nenhuma extração registrada'
-                  : 'Nenhuma extração encontrada para os filtros aplicados'}
-              </p>
-            ) : (
-              <div className="job-list">
-                {filteredJobs.map((job) => (
-                  <div key={job.id} className="job-card-wrap">
-                    <button
-                      type="button"
-                      className={`job-item ${job.id === selectedJobId ? 'selected' : ''}`}
-                      onClick={() => setSelectedJobId(job.id)}
-                    >
-                      <div className="row-between">
-                        <strong style={{ fontSize: '0.88rem', wordBreak: 'break-word' }}>
-                          {job.original_filename}
-                        </strong>
-                      </div>
-                      <div className="row-between">
-                        <span className="muted mono" style={{ fontSize: '0.74rem' }}>
-                          {job.template?.name ?? '—'}
-                        </span>
-                        <StatusStamp status={job.status} />
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn btn-icon-danger"
-                      onClick={() => requestDeleteJob(job.id)}
-                      title="Excluir extração"
-                      aria-label={`Excluir ${job.original_filename}`}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
+                  OK
+                </button>
               </div>
             )}
-          </section>
-        </aside>
 
-        <ExtractionViewer
-          job={selectedJob}
-          isPdfOpen={isPdfOpen}
-          onTogglePdf={() => setIsPdfOpen((open) => !open)}
-          onSaveReview={handleSaveReview}
-          onRetry={handleRetry}
-          onDelete={requestDeleteJob}
-        />
-      </main>
+            <UploadPanel
+              templates={templates}
+              samples={samples}
+              selectedTemplateId={selectedTemplateId}
+              onSelectTemplate={setSelectedTemplateId}
+              onEditTemplate={(template) => {
+                setEditingTemplate(template);
+                setIsTemplateModalOpen(true);
+              }}
+              onDeleteTemplate={requestDeleteTemplate}
+              onUploadSingle={handleUploadSingle}
+              onUploadBatch={handleUploadBatch}
+              onRunSample={handleRunSample}
+              isUploading={isUploading}
+            />
+
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">
+                  <History size={17} /> Histórico ({filteredJobs.length})
+                </h2>
+
+                <button
+                  type="button"
+                  className="btn btn-sm btn-sage"
+                  onClick={handleBatchExport}
+                  disabled={exportableFilteredJobs.length === 0}
+                  title="Exportar todas as extrações concluídas ou em revisão exibidas em um único CSV"
+                >
+                  <FileSpreadsheet size={13} /> CSV ({exportableFilteredJobs.length})
+                </button>
+              </div>
+
+              <div className="history-filters">
+                <input
+                  type="search"
+                  className="input input-sm"
+                  placeholder="Buscar por nome do arquivo..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+
+                <div className="history-filter-row">
+                  <select
+                    className="select select-sm"
+                    value={templateFilter}
+                    onChange={(e) => setTemplateFilter(e.target.value)}
+                    aria-label="Filtrar por template"
+                  >
+                    <option value="">Todos templates</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    className="select select-sm"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    aria-label="Filtrar por status"
+                  >
+                    <option value="">Todos status</option>
+                    <option value="completed">Concluído</option>
+                    <option value="needs_review">Revisar</option>
+                    <option value="processing">Processando</option>
+                    <option value="pending">Pendente</option>
+                    <option value="failed">Falhou</option>
+                  </select>
+                </div>
+              </div>
+
+              {filteredJobs.length === 0 ? (
+                <p className="muted">
+                  {jobs.length === 0
+                    ? 'Nenhuma extração registrada'
+                    : 'Nenhuma extração encontrada para os filtros aplicados'}
+                </p>
+              ) : (
+                <div className="job-list">
+                  {filteredJobs.map((job) => (
+                    <div key={job.id} className="job-card-wrap">
+                      <button
+                        type="button"
+                        className={`job-item ${job.id === selectedJobId ? 'selected' : ''}`}
+                        onClick={() => setSelectedJobId(job.id)}
+                      >
+                        <div className="row-between">
+                          <strong style={{ fontSize: '0.88rem', wordBreak: 'break-word' }}>
+                            {job.original_filename}
+                          </strong>
+                          {job.is_deduplicated && (
+                            <span title="Reaproveitado via cache SHA-256">
+                              <Zap size={13} />
+                            </span>
+                          )}
+                        </div>
+                        <div className="row-between">
+                          <span className="muted mono" style={{ fontSize: '0.74rem' }}>
+                            {job.template?.name ?? '—'} · v{job.template_version ?? 1}
+                          </span>
+                          <StatusStamp status={job.status} />
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn btn-icon-danger"
+                        onClick={() => requestDeleteJob(job.id)}
+                        title="Excluir extração"
+                        aria-label={`Excluir ${job.original_filename}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </aside>
+
+          <ExtractionViewer
+            job={selectedJob}
+            isPdfOpen={isPdfOpen}
+            onTogglePdf={() => setIsPdfOpen((open) => !open)}
+            onSaveReview={handleSaveReview}
+            onRetry={handleRetry}
+            onDelete={requestDeleteJob}
+          />
+        </main>
+      ) : (
+        <main className="single-column-main stack-md">
+          {apiError && <div className="alert-error">{apiError}</div>}
+
+          {activeSection === 'batches' && (
+            <BatchesView
+              batches={batches}
+              onSelectJob={handleOpenJobFromBatch}
+              onRefresh={refreshBatches}
+            />
+          )}
+
+          {activeSection === 'metrics' && (
+            <MetricsView metrics={metrics} onRefresh={refreshMetrics} />
+          )}
+
+          {activeSection === 'integrations' && (
+            <IntegrationsView templates={templates} />
+          )}
+        </main>
+      )}
 
       <footer className="app-footer">
         <div className="footer-colophon">
           <span className="footer-dot" aria-hidden="true" />
           <span>DOCSCHEMA AI</span>
           <span>·</span>
-          <span>Laravel + React + Redis</span>
+          <span>Laravel 13 + React + PostgreSQL + Redis</span>
         </div>
 
         <div className="footer-right">
@@ -466,8 +704,6 @@ export function App() {
         />
       )}
     </div>
-
-    
   );
 }
 
