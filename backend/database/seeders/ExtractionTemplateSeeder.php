@@ -13,7 +13,7 @@ class ExtractionTemplateSeeder extends Seeder
     {
         $templates = [
             [
-                'name' => 'Fatura / Nota Fiscal',
+                'name' => 'Fatura/Nota fiscal',
                 'slug' => 'invoice',
                 'description' => 'Extrai identificação fiscal, emissor, tomador, valores, tributos e tabela detalhada de itens de faturas ou notas fiscais',
                 'confidence_threshold' => 0.78,
@@ -68,7 +68,7 @@ class ExtractionTemplateSeeder extends Seeder
                 ],
             ],
             [
-                'name' => 'Notificação / Ofício',
+                'name' => 'Notificação/Ofício',
                 'slug' => 'official-notice',
                 'description' => 'Extrai órgão emissor, destinatário, protocolo, fundamentação legal, prazos e providências exigidas',
                 'confidence_threshold' => 0.78,
@@ -185,7 +185,7 @@ class ExtractionTemplateSeeder extends Seeder
                 ],
             ],
             [
-                'name' => 'Certificação / Diploma',
+                'name' => 'Certificação/Diploma',
                 'slug' => 'certification',
                 'description' => 'Extrai instituição, titular, documento, curso, carga horária, vigência, conteúdo programático e validação',
                 'confidence_threshold' => 0.78,
@@ -226,7 +226,7 @@ class ExtractionTemplateSeeder extends Seeder
                 ],
             ],
             [
-                'name' => 'Boleto / Comprovante Bancário',
+                'name' => 'Boleto/Comprovante bancário',
                 'slug' => 'bank-slip',
                 'description' => 'Extrai linha digitável, beneficiário, pagador, datas, descontos, juros e autenticação de boletos ou comprovantes',
                 'confidence_threshold' => 0.80,
@@ -249,7 +249,7 @@ class ExtractionTemplateSeeder extends Seeder
                 ],
             ],
             [
-                'name' => 'Laudo / Relatório Técnico',
+                'name' => 'Laudo/Relatório técnico',
                 'slug' => 'technical-report',
                 'description' => 'Extrai escopo, responsável técnico, normas de referência, achados classificados por severidade e recomendações',
                 'confidence_threshold' => 0.78,
