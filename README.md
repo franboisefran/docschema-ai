@@ -1,8 +1,6 @@
 <div align="center">
 
-<!-- Se criar um banner de capa depois, é só descomentar a linha abaixo:
-<img src="assets/banner.png" alt="DocSchema AI Banner" width="100%" />
--->
+<img src="assets/social-preview.png" alt="DocSchema AI Banner" width="100%" />
 
 # 📄 DocSchema AI
 
