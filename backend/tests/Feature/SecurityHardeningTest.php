@@ -174,4 +174,11 @@ class SecurityHardeningTest extends TestCase
             ->assertCreated()
             ->assertHeader('X-RateLimit-Limit', '30');
     }
+
+    public function test_it_returns_401_json_for_unauthenticated_v1_requests_without_json_accept_header(): void
+    {
+        $this->get('/api/v1/templates')
+            ->assertUnauthorized()
+            ->assertJson(['message' => 'Unauthenticated.']);
+    }
 }

@@ -31,4 +31,6 @@ frontend/dist
 .env
 .env.*
 !.env.production.example
-*.log
+*.logfrontend/playwright-report
+frontend/test-results
+frontend/tests

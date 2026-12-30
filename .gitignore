@@ -4,3 +4,5 @@
 project_dump.txt
 docschema-ai-completo.txt
 .env.production
+frontend/playwright-report
+frontend/test-results
