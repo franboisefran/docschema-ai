@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\SampleDocumentController;
 use App\Http\Controllers\Api\WebhookEndpointController;
 use Illuminate\Support\Facades\Route;
 
+// Sistema & Telemetria
 Route::get('/health', fn () => response()->json([
     'status' => 'ok',
     'service' => 'docschema-ai-api',
@@ -19,50 +20,66 @@ Route::get('/health', fn () => response()->json([
 
 Route::get('/metrics', [MetricsController::class, 'index']);
 
-Route::get('/samples', [SampleDocumentController::class, 'index']);
-Route::post('/samples/{slug}/extract', [SampleDocumentController::class, 'extract'])
-    ->middleware('throttle:extractions');
+// Documentos de amostra
+Route::prefix('samples')->controller(SampleDocumentController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/{slug}/extract', 'extract')->middleware('throttle:extractions');
+});
 
+// Templates & versões
 Route::get('/templates/{template}/versions', [ExtractionTemplateController::class, 'versions']);
 Route::apiResource('templates', ExtractionTemplateController::class);
 
-Route::get('/batches', [ExtractionBatchController::class, 'index']);
-Route::post('/batches', [ExtractionBatchController::class, 'store'])
-    ->middleware('throttle:extractions');
-Route::get('/batches/{batch}', [ExtractionBatchController::class, 'show']);
-Route::get('/batches/{batch}/export', [ExtractionBatchController::class, 'export']);
+// Lotes
+Route::prefix('batches')->controller(ExtractionBatchController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store')->middleware('throttle:extractions');
+    Route::get('/{batch}', 'show');
+    Route::get('/{batch}/export', 'export');
+});
 
-Route::get('/extractions', [ExtractionJobController::class, 'index']);
-Route::post('/extractions', [ExtractionJobController::class, 'store'])
-    ->middleware('throttle:extractions');
-Route::get('/extractions/{extractionJob}', [ExtractionJobController::class, 'show']);
-Route::get('/extractions/{extractionJob}/file', [ExtractionJobController::class, 'file']);
-Route::patch('/extractions/{extractionJob}/review', [ExtractionJobController::class, 'review']);
-Route::post('/extractions/{extractionJob}/retry', [ExtractionJobController::class, 'retry'])
-    ->middleware('throttle:extractions');
-Route::delete('/extractions/{extractionJob}', [ExtractionJobController::class, 'destroy']);
+// Extrações
+Route::prefix('extractions')->controller(ExtractionJobController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store')->middleware('throttle:extractions');
+    Route::get('/{extractionJob}', 'show');
+    Route::get('/{extractionJob}/file', 'file');
+    Route::patch('/{extractionJob}/review', 'review');
+    Route::post('/{extractionJob}/retry', 'retry')->middleware('throttle:extractions');
+    Route::delete('/{extractionJob}', 'destroy');
+});
 
-Route::get('/webhooks', [WebhookEndpointController::class, 'index']);
-Route::post('/webhooks', [WebhookEndpointController::class, 'store']);
-Route::put('/webhooks/{webhook}', [WebhookEndpointController::class, 'update']);
-Route::delete('/webhooks/{webhook}', [WebhookEndpointController::class, 'destroy']);
-Route::post('/webhooks/{webhook}/test', [WebhookEndpointController::class, 'test']);
-Route::get('/webhooks/{webhook}/deliveries', [WebhookEndpointController::class, 'deliveries']);
-Route::post('/webhook-deliveries/{delivery}/retry', [WebhookEndpointController::class, 'retryDelivery']);
+// Integrações: Webhooks & API Keys
+Route::controller(WebhookEndpointController::class)->group(function (): void {
+    Route::get('/webhooks', 'index');
+    Route::post('/webhooks', 'store')->middleware('throttle:integrations');
+    Route::put('/webhooks/{webhook}', 'update')->middleware('throttle:integrations');
+    Route::delete('/webhooks/{webhook}', 'destroy')->middleware('throttle:integrations');
+    Route::post('/webhooks/{webhook}/test', 'test')->middleware('throttle:integrations');
+    Route::get('/webhooks/{webhook}/deliveries', 'deliveries');
+    Route::post('/webhook-deliveries/{delivery}/retry', 'retryDelivery')->middleware('throttle:integrations');
+});
 
-Route::get('/api-keys', [ApiKeyController::class, 'index']);
-Route::post('/api-keys', [ApiKeyController::class, 'store']);
-Route::delete('/api-keys/{apiKey}', [ApiKeyController::class, 'destroy']);
+Route::prefix('api-keys')->controller(ApiKeyController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store')->middleware('throttle:integrations');
+    Route::delete('/{apiKey}', 'destroy')->middleware('throttle:integrations');
+});
 
+// API v1 autenticada (Sanctum)
 Route::prefix('v1')->middleware('auth:sanctum')->group(function (): void {
     Route::get('/templates', [ExtractionTemplateController::class, 'index']);
-    Route::get('/extractions', [ExtractionJobController::class, 'index']);
-    Route::post('/extractions', [ExtractionJobController::class, 'store'])
-        ->middleware('throttle:extractions');
-    Route::get('/extractions/{extractionJob}', [ExtractionJobController::class, 'show']);
-    Route::get('/batches', [ExtractionBatchController::class, 'index']);
-    Route::post('/batches', [ExtractionBatchController::class, 'store'])
-        ->middleware('throttle:extractions');
-    Route::get('/batches/{batch}', [ExtractionBatchController::class, 'show']);
-    Route::get('/batches/{batch}/export', [ExtractionBatchController::class, 'export']);
+
+    Route::prefix('extractions')->controller(ExtractionJobController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:extractions');
+        Route::get('/{extractionJob}', 'show');
+    });
+
+    Route::prefix('batches')->controller(ExtractionBatchController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:extractions');
+        Route::get('/{batch}', 'show');
+        Route::get('/{batch}/export', 'export');
+    });
 });

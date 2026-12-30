@@ -153,4 +153,25 @@ class SecurityHardeningTest extends TestCase
         $job->refresh();
         $this->assertStringContainsString('Limite diário de orçamento', (string) $job->error_message);
     }
+
+    public function test_it_applies_security_headers_and_responds_on_healthcheck(): void
+    {
+        $this->get('/up')->assertOk();
+
+        $this->getJson('/api/health')
+            ->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    }
+
+    public function test_it_applies_rate_limit_headers_on_integration_endpoints(): void
+    {
+        $this->postJson('/api/api-keys', [
+            'name' => 'Chave CI',
+        ])
+            ->assertCreated()
+            ->assertHeader('X-RateLimit-Limit', '30');
+    }
 }

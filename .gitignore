@@ -3,3 +3,4 @@
 .env
 project_dump.txt
 docschema-ai-completo.txt
+.env.production

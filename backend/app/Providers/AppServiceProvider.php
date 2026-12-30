@@ -48,5 +48,13 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perDay($perDay)->by($key),
             ];
         });
+
+        RateLimiter::for('integrations', function (Request $request): Limit {
+            $key = $request->user()?->id
+                ? 'user:'.$request->user()->id
+                : 'ip:'.$request->ip();
+
+            return Limit::perMinute(30)->by($key);
+        });
     }
 }
